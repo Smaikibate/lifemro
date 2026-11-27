@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LifeMRO — Personal Maintenance System</title>
+<meta name="theme-color" content="#0b1f3a">
+<meta name="description" content="LifeMRO: defect cards, shopping list and dashboard for everyday life, MRO style.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">L</div>
+    <div>
+      <div class="brand-name">LifeMRO</div>
+      <div class="brand-sub">Personal Maintenance &amp; Logistics</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="clock mono" id="clock"></span>
+    <button class="btn ghost small" id="menuBtn" aria-label="Menu">☰</button>
+  </div>
+  <div class="menu hidden" id="menu">
+    <button data-act="export">⬇ Export JSON backup</button>
+    <button data-act="import">⬆ Import JSON backup</button>
+    <button data-act="signer">✎ Set default signer</button>
+    <button data-act="reset" class="danger">⟲ Reset to sample data</button>
+    <button data-act="wipe" class="danger">✕ Clear all data</button>
+  </div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="dashboard"><i>▣</i> Dashboard</button>
+  <button class="tab" data-tab="cards"><i>⚑</i> Defect Cards <span class="pill" id="tabCount"></span></button>
+  <button class="tab" data-tab="shopping"><i>🛒</i> Shopping <span class="pill" id="tabShop"></span></button>
+</nav>
+
+<main>
+  <!-- DASHBOARD -->
+  <section id="tab-dashboard" class="view active">
+    <div class="section-head"><h2>Fleet Status — Life</h2><span class="muted" id="dashDate"></span></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="panel">
+        <div class="panel-head"><h3>Due in next 7 days</h3><span class="muted small">incl. overdue</span></div>
+        <div id="upcoming"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>Completion stats</h3></div>
+        <div id="stats"></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="panel">
+        <div class="panel-head"><h3>Open by category</h3></div>
+        <div id="byCat"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>Shopping progress</h3></div>
+        <div id="shopProg"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CARDS -->
+  <section id="tab-cards" class="view">
+    <div class="section-head">
+      <h2>Defect Cards</h2>
+      <button class="btn primary" id="newCardBtn">＋ Raise Defect Card</button>
+    </div>
+    <div class="filters">
+      <input type="search" id="fSearch" placeholder="Search ID, title, description…">
+      <select id="fCat"><option value="">All categories</option></select>
+      <select id="fStatus"><option value="">All statuses</option><option value="active">Not done</option></select>
+      <select id="fPri"><option value="">All priorities</option></select>
+      <select id="fSort">
+        <option value="due">Sort: Due date</option>
+        <option value="priority">Sort: Priority</option>
+        <option value="created">Sort: Newest</option>
+        <option value="updated">Sort: Last updated</option>
+        <option value="id">Sort: Card ID</option>
+      </select>
+    </div>
+    <div class="result-line muted small" id="resultLine"></div>
+    <div class="cards" id="cardList"></div>
+  </section>
+
+  <!-- SHOPPING -->
+  <section id="tab-shopping" class="view">
+    <div class="section-head">
+      <h2>Shopping List</h2>
+      <div class="seg" id="groupSeg">
+        <button data-g="store" class="active">By store</button>
+        <button data-g="category">By category</button>
+      </div>
+    </div>
+    <form class="shop-add panel" id="shopForm" autocomplete="off">
+      <input id="sName" placeholder="Item name" required>
+      <input id="sQty" placeholder="Qty" value="1">
+      <input id="sStore" placeholder="Store" list="storeList">
+      <select id="sCat"></select>
+      <button class="btn primary" type="submit">＋ Add</button>
+      <datalist id="storeList"></datalist>
+    </form>
+    <div class="shop-toolbar">
+      <span class="muted small" id="shopSummary"></span>
+      <button class="btn ghost small" id="clearChecked">Clear checked items</button>
+    </div>
+    <div id="shopGroups"></div>
+  </section>
+</main>
+
+<!-- Card editor modal -->
+<dialog id="cardDlg">
+  <form method="dialog" id="cardForm" class="dlg">
+    <div class="dlg-head"><span class="mono" id="dlgId">NEW</span><h3 id="dlgTitle">Raise Defect Card</h3><button type="button" class="x" data-close>✕</button></div>
+    <label>Title<input id="cTitle" required maxlength="120"></label>
+    <label>Description / defect details<textarea id="cDesc" rows="3"></textarea></label>
+    <div class="row3">
+      <label>Category<select id="cCat"></select></label>
+      <label>Priority<select id="cPri"></select></label>
+      <label>Status<select id="cStatus"></select></label>
+    </div>
+    <label>Due date<input type="date" id="cDue"></label>
+    <div class="dlg-foot">
+      <button type="button" class="btn danger ghost" id="cDelete">Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Sign-off modal -->
+<dialog id="signDlg">
+  <form method="dialog" id="signForm" class="dlg">
+    <div class="dlg-head"><span class="mono" id="signId"></span><h3>Sign-off / Close Card</h3><button type="button" class="x" data-close>✕</button></div>
+    <p class="muted small">Certify that the work on this card is complete. Your name/initials and the current date &amp; time will be stamped on the card.</p>
+    <label>Name or initials<input id="signName" required maxlength="40" placeholder="e.g. J.D."></label>
+    <label>Closing remark (optional)<textarea id="signNote" rows="2" placeholder="Action taken…"></textarea></label>
+    <label class="check"><input type="checkbox" id="signCertify" required> I certify the item is complete and serviceable.</label>
+    <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn ok" type="submit">✔ Sign &amp; Close</button></div>
+  </form>
+</dialog>
+
+<!-- Detail / history modal -->
+<dialog id="histDlg">
+  <div class="dlg">
+    <div class="dlg-head"><span class="mono" id="histId"></span><h3 id="histTitle"></h3><button type="button" class="x" data-close>✕</button></div>
+    <div id="histBody"></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
