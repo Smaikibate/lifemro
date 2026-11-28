@@ -1,7 +1,7 @@
 {
-  "name": "LifeMRO — Personal Maintenance System",
-  "short_name": "LifeMRO",
-  "description": "Defect cards, shopping list and dashboard for everyday life.",
+  "name": "Global Aerospace Maintenance",
+  "short_name": "GAM",
+  "description": "Aviation, fleet-of-life and training maintenance cards with sign-off.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

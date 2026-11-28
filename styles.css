@@ -396,3 +396,23 @@ dialog.sign-dlg::backdrop{background:var(--bg)}
 @media (min-width:768px){
   .cards-split.phone-detail .cards-list-pane .filter-block{display:none}
 }
+
+/* module tiles: aviation + health */
+.mod.av .mod-ico{background:#eef4ff;color:#1d4ed8}
+.mod.hn .mod-ico{background:#fde8ef;color:#be123c}
+@media (prefers-color-scheme:dark){
+  .mod.av .mod-ico{background:#152a4d;color:#93c5fd}
+  .mod.hn .mod-ico{background:#3a1520;color:#fb7185}
+}
+.mod .mod-name{line-height:1.2;max-width:22ch}
+.mod-fields{display:flex;flex-direction:column;gap:10px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+@media (max-width:520px){.row2{grid-template-columns:1fr}}
+.mel-check{min-height:var(--tap);display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:14px;font-weight:650;color:var(--text)}
+.p-urgent{background:var(--red-soft);color:var(--red)}
+.p-routine{background:var(--blue-soft);color:var(--blue)}
+.p-deferred{background:var(--soft);color:var(--grey)}
+.seg button.tone-urgent.active{background:var(--red);border-color:var(--red)}
+.seg button.tone-routine.active{background:var(--blue);border-color:var(--blue)}
+.seg button.tone-deferred.active{background:#64748b;border-color:#64748b}
+.seg-add{border-style:dashed!important;color:var(--blue)!important}

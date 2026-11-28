@@ -1,5 +1,5 @@
 'use strict';
-/* LifeMRO — personal maintenance system. Data lives in localStorage. */
+/* Global Aerospace Maintenance. Data lives in localStorage under lifemro.v1 (unchanged key). */
 const KEY = 'lifemro.v1';
 const CATS = ['Home','Vehicle/Camper','Work','Health','Finance','Errands','Other'];
 const PRIS = [
@@ -7,6 +7,19 @@ const PRIS = [
   {k:'high', l:'High',  w:1},
   {k:'med',  l:'Medium',w:2},
   {k:'low',  l:'Low',   w:3},
+];
+const AV_CATS = ['Airframe','Engines/Powerplant','Avionics','Cabin/Interior','Landing Gear','Hydraulics','Fuel','Electrical','Structures'];
+const AV_PRIS = [
+  {k:'aog',      l:'AOG',      w:0},
+  {k:'urgent',   l:'Urgent',   w:1},
+  {k:'routine',  l:'Routine',  w:2},
+  {k:'deferred', l:'Deferred', w:3},
+];
+const HN_CATS = ['Workouts','Meals','Water intake','Supplements','Progress notes','Health'];
+const HN_PRIS = [
+  {k:'high', l:'High',   w:1},
+  {k:'med',  l:'Medium', w:2},
+  {k:'low',  l:'Low',    w:3},
 ];
 const STATS = [{k:'open',l:'Open'},{k:'prog',l:'In Progress'},{k:'done',l:'Done'}];
 const SHOP_CATS = ['Produce','Dairy','Meat & Fish','Bakery','Pantry','Frozen','Drinks','Household','Personal care','Hardware','Other'];
@@ -21,13 +34,60 @@ const todayStr = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.
 const localDate = iso => fmtDT(iso).slice(0,10);
 const addDays = n => { const d=new Date(); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
 const daysUntil = ds => { if(!ds) return null; const a=new Date(ds+'T00:00:00'), b=new Date(todayStr()+'T00:00:00'); return Math.round((a-b)/86400000); };
-const priOf = k => PRIS.find(p=>p.k===k) || PRIS[2];
 const statOf = k => STATS.find(s=>s.k===k) || STATS[0];
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36);
-const cardId = n => 'DC-' + String(n).padStart(4,'0');
+const cardId = (n, prefix='DC') => prefix + '-' + String(n).padStart(4,'0');
 const isOverdue = c => c.status!=='done' && c.due && daysUntil(c.due) < 0;
 
-let db, ui = { group:'store', selectedId:null };
+let db, ui = { group:'store', selectedId:null, mod:'life' };
+
+const MODS = {
+  life:{
+    key:'life', tab:'cards', cardsKey:'cards', nextKey:'nextNum', prefix:'DC',
+    pris:PRIS, cats:()=>CATS, defaultCat:'Home', defaultPri:'med',
+    title:'Defect Cards', raise:'Raise Defect Card', edit:'Edit Defect Card',
+    signTitle:'Sign-off', accept:'Accept', signVerb:'Sign off', stamp:'CERTIFIED COMPLETE',
+    whatL:'What is wrong', whyL:'Why', didL:'What I did',
+    whatPh:'Complaint / defect', whyPh:'Cause / reason', didPh:'Correction / action taken',
+  },
+  av:{
+    key:'av', tab:'aviation', cardsKey:'avCards', nextKey:'avNextNum', prefix:'AV',
+    pris:AV_PRIS, cats:()=>AV_CATS, defaultCat:'Airframe', defaultPri:'routine',
+    title:'Aviation', titleBg:'Авиация', raise:'Raise defect', edit:'Edit defect',
+    signTitle:'Certify / CRS sign-off', accept:'Accept', signVerb:'Certify', stamp:'CRS CERTIFIED',
+    whatL:'Defect', whyL:'Cause', didL:'Rectification',
+    whatPh:'What is the defect?', whyPh:'Cause / reason', didPh:'Rectification action',
+    extras:'av',
+  },
+  hn:{
+    key:'hn', tab:'health', cardsKey:'hnCards', nextKey:'hnNextNum', prefix:'HN',
+    pris:HN_PRIS, cats:()=>[...HN_CATS, ...(db.hnCustomCats||[])], defaultCat:'Health', defaultPri:'med',
+    title:'Health, Training and Nutrition', titleBg:'Здраве, тренировки и хранене',
+    raise:'New entry', edit:'Edit entry',
+    signTitle:'Sign-off', accept:'Accept', signVerb:'Sign off', stamp:'COMPLETED',
+    whatL:'What', whyL:'Notes', didL:'What I did',
+    whatPh:'What are you logging?', whyPh:'Context / notes', didPh:'What you completed',
+    extras:'hn', customCats:true,
+  },
+};
+function activeMod(){ return MODS[ui.mod] || MODS.life; }
+function priOf(k, mod=ui.mod){
+  const list=(MODS[mod]||MODS.life).pris;
+  return list.find(p=>p.k===k) || PRIS.find(p=>p.k===k) || AV_PRIS.find(p=>p.k===k) || list[0] || PRIS[2];
+}
+function cardList(mod=ui.mod){ return db[(MODS[mod]||MODS.life).cardsKey] || []; }
+function modOfCard(id){
+  for(const m of Object.values(MODS)){ if((db[m.cardsKey]||[]).some(c=>c.id===id)) return m.key; }
+  return 'life';
+}
+function ensureCollections(){
+  if(!Array.isArray(db.avCards)) db.avCards=[];
+  if(!(db.avNextNum>0)) db.avNextNum=1;
+  if(!Array.isArray(db.hnCards)) db.hnCards=[];
+  if(!(db.hnNextNum>0)) db.hnNextNum=1;
+  if(!Array.isArray(db.hnCustomCats)) db.hnCustomCats=[];
+  if(!db.currentMod) db.currentMod='life';
+}
 
 function sampleData(){
   const t = nowISO();
@@ -60,16 +120,42 @@ function sampleData(){
     S('Silicone sealant','2 tubes','Hardware store','Hardware'), S('Tap cartridge 35 mm','1','Hardware store','Hardware'),
     S('Dish soap','1','Supermarket','Household'), S('Toothpaste','2','Pharmacy','Personal care'),
   ];
-  return {version:1, nextNum:8, cards, shopping, signer:'', group:'store'};
+  const mkAv = (n, title, desc, category, priority, status, due, extra={}) => {
+    const c = {num:n, id:cardId(n,'AV'), title, desc, category, priority, status, due, created:t, updated:t, what:'', why:'', did:'',
+      acReg:extra.acReg||'', ata:extra.ata||'', mel:!!extra.mel,
+      history:[{at:t, by:'System', action:'Defect raised', detail:`Priority ${priOf(priority,'av').l}, category ${category}`}], signoff:null};
+    return c;
+  };
+  const mkHn = (n, title, desc, category, priority, status, due, extra={}) => {
+    const c = {num:n, id:cardId(n,'HN'), title, desc, category, priority, status, due, created:t, updated:t, what:'', why:'', did:'',
+      kcal:extra.kcal||'', protein:extra.protein||'', amount:extra.amount||'',
+      history:[{at:t, by:'System', action:'Entry raised', detail:`${category}`}], signoff:null};
+    return c;
+  };
+  const avCards = [
+    mkAv(1,'LH MLG brake wear check','Inspect left-hand main landing gear brake pack wear pins before next flight.','Landing Gear','routine','open',addDays(2),{acReg:'LZ-ABC',ata:'32-41'}),
+    mkAv(2,'Nav light inoperative','Right nav light failed on walkaround. Replace bulb / check circuit. MEL may apply.','Electrical','aog','open',addDays(0),{acReg:'LZ-ABC',ata:'33-43',mel:true}),
+  ];
+  const hnCards = [
+    mkHn(1,'Morning run 8 km','Easy aerobic run.','Workouts','med','open',todayStr(),{kcal:620,protein:'',amount:'8 km'}),
+    mkHn(2,'Lunch — chicken and rice','High-protein lunch.','Meals','low','open',todayStr(),{kcal:750,protein:45,amount:'1 plate'}),
+  ];
+  return {version:1, nextNum:8, cards, shopping, signer:'', group:'store', currentId:null, currentMod:'life',
+    avCards, avNextNum:3, hnCards, hnNextNum:3, hnCustomCats:[]};
+
 }
 
 
 function load(){
   try { const raw = localStorage.getItem(KEY); if(raw){ db = JSON.parse(raw); } } catch(e){ db = null; }
   if(!db || !Array.isArray(db.cards)) { db = sampleData(); save(); }
+  ensureCollections();
   ui.group = db.group || 'store';
   if(!('currentId' in db)) db.currentId = null;
-  if(db.currentId && !db.cards.some(c=>c.id===db.currentId)) db.currentId = null;
+  if(db.currentId){
+    db.currentMod = modOfCard(db.currentId);
+    if(!getCard(db.currentId)) { db.currentId=null; db.currentMod='life'; }
+  }
 }
 function save(){ localStorage.setItem(KEY, JSON.stringify(db)); }
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),2200); }
@@ -90,23 +176,33 @@ function dueText(c){
 function stampHTML(c){
   if(!c.signoff) return '';
   const s=c.signoff;
+  const m=MODS[modOfCard(c.id)]||MODS.life;
   const parts=[];
-  if(s.what) parts.push(`What: ${esc(s.what)}`);
-  if(s.why) parts.push(`Why: ${esc(s.why)}`);
-  if(s.did) parts.push(`What I did: ${esc(s.did)}`);
+  if(s.what) parts.push(`${m.whatL}: ${esc(s.what)}`);
+  if(s.why) parts.push(`${m.whyL}: ${esc(s.why)}`);
+  if(s.did) parts.push(`${m.didL}: ${esc(s.did)}`);
   else if(s.note) parts.push(esc(s.note));
   const sig = (s.signature && /^data:image\//.test(s.signature)) ? `<img class="sig" alt="Signature" src="${s.signature}">` : '';
-  return `<div class="stamp"><strong>✔ CERTIFIED COMPLETE</strong><br>Signed: ${esc(s.by)} · ${fmtDT(s.at)}${parts.length?`<br>${parts.join('<br>')}`:''}${sig}</div>`;
+  return `<div class="stamp"><strong>✔ ${m.stamp}</strong><br>Signed: ${esc(s.by)} · ${fmtDT(s.at)}${parts.length?`<br>${parts.join('<br>')}`:''}${sig}</div>`;
 }
 
 /* ---------- tabs / chrome ---------- */
-const TABS = ['home','dashboard','cards','shopping'];
+const TABS = ['home','dashboard','cards','shopping','aviation','health'];
+const TAB_MOD = {cards:'life', aviation:'av', health:'hn'};
+function isWorkTab(name){ return !!TAB_MOD[name]; }
+function isWorkView(){ return $('#tab-cards')?.classList.contains('active'); }
 function showTab(name){
   if(!TABS.includes(name)) name='home';
-  $$('.view').forEach(v=>v.classList.toggle('active', v.id==='tab-'+name));
+  if(TAB_MOD[name]){
+    const next=TAB_MOD[name];
+    if(ui.mod!==next){ ui.mod=next; ui.selectedId=null; resetFilters(); refreshModControls(); }
+    else ui.mod=next;
+  }
+  $$('.view').forEach(v=>{
+    if(v.id==='tab-cards') v.classList.toggle('active', isWorkTab(name));
+    else v.classList.toggle('active', v.id==='tab-'+name);
+  });
   history.replaceState(null,'','#'+name);
-  if(name!=='cards') ui.selectedId = (name==='cards') ? ui.selectedId : ui.selectedId;
-  if(name!=='cards') { /* keep selected so Continue can return */ }
   render();
   window.scrollTo({top:0});
 }
@@ -122,6 +218,7 @@ function bindSeg(seg, sel, after){
   const el=$(seg); if(!el) return;
   el.addEventListener('click',e=>{
     const b=e.target.closest('button'); if(!b||b.disabled) return;
+    if(b.dataset.act==='addcat'){ addCustomCat(); return; }
     $(sel).value=b.dataset.val;
     if(sel!=='#fSort' && !sel.startsWith('#c')) ui.onlyOverdue=false;
     if(sel.startsWith('#c')) syncEditorSegs(); else syncSegs();
@@ -137,6 +234,41 @@ function syncEditorSegs(){
 }
 
 /* ---------- current job ---------- */
+
+function refreshModControls(){
+  const m=activeMod();
+  const cats=m.cats().map(c=>[c,c]);
+  const pris=m.pris.map(p=>({k:p.k,l:p.l}));
+  const opt = (items, blank) => (blank!=null?`<option value="">${esc(blank)}</option>`:'') + items.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');
+  const keep = (sel, html) => { const el=$(sel); if(!el) return; const cur=el.value; el.innerHTML=html; if([...el.options].some(o=>o.value===cur)) el.value=cur; };
+  keep('#fCat', opt(cats, 'All categories'));
+  keep('#cCat', opt(cats));
+  keep('#fPri', opt(pris.map(p=>[p.k,p.l]), 'All priorities'));
+  keep('#cPri', opt(pris.map(p=>[p.k,p.l])));
+  const allBtn = '<button type="button" data-val="" class="active">All</button>';
+  if($('#segCat')){
+    $('#segCat').innerHTML = allBtn + cats.map(([c])=>`<button type="button" data-val="${esc(c)}">${esc(c)}</button>`).join('')
+      + (m.customCats?`<button type="button" data-act="addcat" class="seg-add">＋ Category</button>`:'');
+  }
+  if($('#segCCat')) $('#segCCat').innerHTML = cats.map(([c])=>`<button type="button" data-val="${esc(c)}">${esc(c)}</button>`).join('');
+  if($('#segPri')) $('#segPri').innerHTML = allBtn + pris.map(p=>`<button type="button" data-val="${esc(p.k)}" class="tone-${p.k}">${esc(p.l)}</button>`).join('');
+  if($('#segCPri')) $('#segCPri').innerHTML = pris.map(p=>`<button type="button" data-val="${esc(p.k)}" class="tone-${p.k}">${esc(p.l)}</button>`).join('');
+  $('#addCatBtn')?.classList.toggle('hidden', !m.customCats);
+  $('#avFields')?.classList.toggle('hidden', m.extras!=='av');
+  $('#hnFields')?.classList.toggle('hidden', m.extras!=='hn');
+  const h2=$('#tab-cards .section-head h2'); if(h2) h2.textContent=m.title;
+  const nb=$('#newCardBtn'); if(nb) nb.innerHTML=`<span class="btn-ico" aria-hidden="true">＋</span> ${esc(m.raise)}`;
+  document.body.dataset.mod=m.key;
+  syncSegs();
+}
+function addCustomCat(){
+  const name=(prompt('New category name / Ново име на категория:')||'').trim();
+  if(!name) return;
+  if(!db.hnCustomCats) db.hnCustomCats=[];
+  if(db.hnCustomCats.includes(name) || HN_CATS.includes(name)){ toast('That category already exists'); return; }
+  db.hnCustomCats.push(name); save(); refreshModControls(); renderCards(); toast(`Category “${name}” added`);
+}
+
 function startJob(id){
   const c=getCard(id); if(!c || c.status==='done') return;
   if(db.currentId && db.currentId!==id){
@@ -145,25 +277,27 @@ function startJob(id){
   }
   if(c.status==='open'){ c.status='prog'; logCard(c,'Status → In Progress'); }
   if(db.currentId!==id) logCard(c,'Started as current job');
-  db.currentId=id; ui.selectedId=id; save();
-  showTab('cards');
+  db.currentId=id; db.currentMod=modOfCard(id); ui.mod=db.currentMod; ui.selectedId=id; save();
+  showTab(activeMod().tab);
   toast(`${c.id} is the current job`);
 }
 function pauseJob(){
   const c=getCard(db.currentId); if(!c) return;
-  logCard(c,'Paused'); db.currentId=null; save(); render(); toast(`${c.id} paused`);
+  logCard(c,'Paused'); db.currentId=null; db.currentMod='life'; save(); render(); toast(`${c.id} paused`);
 }
 function continueJob(){
   if(!db.currentId) return;
+  ui.mod=db.currentMod||modOfCard(db.currentId);
   ui.selectedId=db.currentId;
-  showTab('cards');
+  refreshModControls();
+  showTab(activeMod().tab);
 }
 function selectCard(id){
   ui.selectedId=id;
   const split=$('#cardsSplit');
   if(split) split.classList.toggle('phone-detail', !!id);
-  if($('#tab-cards').classList.contains('active')){ renderCards(); renderActionBar(); renderContinue(); }
-  else showTab('cards');
+  if(isWorkView()){ renderCards(); renderActionBar(); renderContinue(); }
+  else showTab(activeMod().tab);
 }
 function closeDetail(){
   ui.selectedId=null;
@@ -174,7 +308,7 @@ function closeDetail(){
 function renderContinue(){
   const bar=$('#continueBar'); if(!bar) return;
   const c=getCard(db.currentId);
-  const viewing = $('#tab-cards').classList.contains('active') && ui.selectedId && c && ui.selectedId===c.id;
+  const viewing = isWorkView() && ui.mod===(db.currentMod||modOfCard(db.currentId)) && ui.selectedId && c && ui.selectedId===c.id;
   if(!c || c.status==='done' || viewing){ bar.classList.add('hidden'); bar.innerHTML=''; return; }
   bar.classList.remove('hidden');
   bar.innerHTML = `<div class="ct"><span class="k">Current job</span><div class="v">${esc(c.id)} · ${esc(c.title)}</div></div><button type="button" class="btn ok" id="btnContinue">Continue</button>`;
@@ -200,7 +334,7 @@ function renderActionBar(){
           ? (isCur ? abtn('pause','Pause','⏸','warn') : abtn('go','GO','▶','ok'))
           : abtn('reopen','Reopen','↺')) +
         abtn('shop','Shop','🛒') +
-        (sel.status!=='done' ? abtn('sign','Sign off','✔','ok') : abtn('hist','Log','☰'));
+        (sel.status!=='done' ? abtn('sign',activeMod().signVerb,'✔','ok') : abtn('hist','Log','☰'));
     } else {
       html = abtn('home','Home','⌂')+abtn('new','New','＋','primary')+abtn('shop','Shop','🛒');
     }
@@ -214,9 +348,9 @@ function renderActionBar(){
 function barAction(a){
   if(a==='home') showTab('home');
   else if(a==='today') showTab('dashboard');
-  else if(a==='cards'){ if(!$('#tab-cards').classList.contains('active')) ui.selectedId=null; showTab('cards'); }
+  else if(a==='cards'){ ui.selectedId=null; showTab('cards'); }
   else if(a==='shop') showTab('shopping');
-  else if(a==='new'){ showTab('cards'); openEditor(null); }
+  else if(a==='new'){ if(!isWorkView()) showTab(activeMod().tab); openEditor(null); }
   else if(a==='list') closeDetail();
   else if(a==='go'){ if(ui.selectedId) startJob(ui.selectedId); }
   else if(a==='pause') pauseJob();
@@ -236,6 +370,8 @@ function renderHome(){
   const shop=db.shopping.filter(i=>!i.checked).length;
   const cur=getCard(db.currentId);
   const todayMeta = over ? `${over} overdue` : 'Due in the next 7 days';
+  const avOpen=(db.avCards||[]).filter(c=>c.status!=='done').length;
+  const hnOpen=(db.hnCards||[]).filter(c=>c.status!=='done').length;
   $('#modules').innerHTML = `
     <button type="button" class="mod today" data-go="dashboard">
       <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
@@ -247,12 +383,22 @@ function renderHome(){
       <span><span class="mod-name">Defect Cards</span><span class="mod-meta">${open} open · tap GO to start a job</span></span>
       <span class="mod-count">${open}</span>
     </button>
+    <button type="button" class="mod av" data-go="aviation">
+      <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 6.2L21 12l-6.8 2.8L12 21l-2.2-6.2L3 12l6.8-2.8z"/></svg></span>
+      <span><span class="mod-name">Aviation</span><span class="mod-meta">Авиация${avOpen?` · ${avOpen} open`:''}</span></span>
+      <span class="mod-count">${avOpen}</span>
+    </button>
+    <button type="button" class="mod hn" data-go="health">
+      <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9.2 18.5S4.4 15.4 4.4 12C4.4 10.2 5.6 9 7 9c.9 0 1.7.5 2.2 1.4C9.7 9.5 10.5 9 11.4 9c1.4 0 2.6 1.2 2.6 3 0 3.4-4.8 6.5-4.8 6.5z"/><path d="M17.5 8.2v7.6"/><path d="M15.7 10.2h3.6"/><path d="M15.3 8.4v7.2M19.7 8.4v7.2"/></svg></span>
+      <span><span class="mod-name">Health, Training and Nutrition</span><span class="mod-meta">Здраве, тренировки и хранене${hnOpen?` · ${hnOpen} open`:''}</span></span>
+      <span class="mod-count">${hnOpen}</span>
+    </button>
     <button type="button" class="mod shop" data-go="shopping">
       <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 7h15l-1.6 8.2A2 2 0 0 1 17.4 17H9.2A2 2 0 0 1 7.2 15.4L5 4H3"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg></span>
       <span><span class="mod-name">Shopping</span><span class="mod-meta">${shop?shop+' to pick up':'List is clear'}</span></span>
       <span class="mod-count">${shop}</span>
     </button>`;
-  $$('#modules [data-go]').forEach(b=>b.onclick=()=>{ if(b.dataset.go==='cards') ui.selectedId=null; showTab(b.dataset.go); });
+  $$('#modules [data-go]').forEach(b=>b.onclick=()=>{ if(TAB_MOD[b.dataset.go]) ui.selectedId=null; showTab(b.dataset.go); });
 }
 
 /* ---------- dashboard ---------- */
@@ -321,7 +467,7 @@ function renderDashboard(){
 function resetFilters(){ $('#fSearch').value=''; $('#fCat').value=''; $('#fStatus').value=''; $('#fPri').value=''; ui.onlyOverdue=false; }
 function filteredCards(){
   const q = $('#fSearch').value.trim().toLowerCase(), cat=$('#fCat').value, st=$('#fStatus').value, pr=$('#fPri').value, sort=$('#fSort').value;
-  let list = db.cards.filter(c =>
+  let list = cardList().filter(c =>
     (!cat || c.category===cat) &&
     (!st || (st==='active' ? c.status!=='done' : c.status===st)) &&
     (!pr || c.priority===pr) &&
@@ -339,7 +485,9 @@ function filteredCards(){
 function renderCards(){
   syncSegs();
   const list = filteredCards();
-  $('#resultLine').innerHTML = `${list.length} of ${db.cards.length} cards${ui.onlyOverdue?' · <b>overdue only</b> <a href="#" id="clrOver">clear</a>':''}`;
+  const total = cardList().length;
+  const m=activeMod();
+  $('#resultLine').innerHTML = `${list.length} of ${total} cards${ui.onlyOverdue?' · <b>overdue only</b> <a href="#" id="clrOver">clear</a>':''}`;
   const co=$('#clrOver'); if(co) co.onclick=e=>{e.preventDefault(); ui.onlyOverdue=false; renderCards();};
   $('#cardList').innerHTML = list.length ? list.map(c=>`
     <article class="wrow ${ui.selectedId===c.id?'selected':''} ${db.currentId===c.id?'current':''}" data-id="${c.id}">
@@ -368,16 +516,21 @@ function renderDetail(){
         <div class="dc-body">
           <div class="dc-title">${esc(c.title)}</div>
           ${c.desc?`<div class="dc-desc" style="max-height:none">${esc(c.desc)}</div>`:''}
-          <div class="dc-badges">${priBadge(c.priority)}${catBadge(c.category)}${isOverdue(c)?'<span class="badge over-b">Overdue</span>':''}</div>
+          <div class="dc-badges">${priBadge(c.priority)}${catBadge(c.category)}${isOverdue(c)?'<span class="badge over-b">Overdue</span>':''}${c.mel?'<span class="badge p-deferred">MEL / Deferred</span>':''}</div>
           <div class="dc-meta">
             <span>Due</span><b>${esc(dueText(c))}</b>
             <span>Raised</span><b>${fmtDT(c.created)}</b>
             <span>Updated</span><b>${fmtDT(c.updated)}</b>
+            ${c.acReg?`<span>Reg</span><b>${esc(c.acReg)}</b>`:''}
+            ${c.ata?`<span>ATA</span><b>${esc(c.ata)}</b>`:''}
+            ${c.kcal!==undefined && c.kcal!==''?`<span>kcal</span><b>${esc(c.kcal)}</b>`:''}
+            ${c.protein!==undefined && c.protein!==''?`<span>Protein</span><b>${esc(c.protein)} g</b>`:''}
+            ${c.amount?`<span>Amount</span><b>${esc(c.amount)}</b>`:''}
           </div>
           <div class="notes-grid">
-            <label>What is wrong<input id="dWhat" maxlength="200" ${locked?'disabled':''} value="${esc(c.what||'')}" placeholder="Complaint / defect"></label>
-            <label>Why<input id="dWhy" maxlength="200" ${locked?'disabled':''} value="${esc(c.why||'')}" placeholder="Cause / reason"></label>
-            <label>What I did<textarea id="dDid" maxlength="500" rows="3" ${locked?'disabled':''} placeholder="Correction / action taken">${esc(c.did||'')}</textarea></label>
+            <label>${esc(activeMod().whatL)}<input id="dWhat" maxlength="200" ${locked?'disabled':''} value="${esc(c.what||'')}" placeholder="${esc(activeMod().whatPh)}"></label>
+            <label>${esc(activeMod().whyL)}<input id="dWhy" maxlength="200" ${locked?'disabled':''} value="${esc(c.why||'')}" placeholder="${esc(activeMod().whyPh)}"></label>
+            <label>${esc(activeMod().didL)}<textarea id="dDid" maxlength="500" rows="3" ${locked?'disabled':''} placeholder="${esc(activeMod().didPh)}">${esc(c.did||'')}</textarea></label>
           </div>
         </div>
         ${stampHTML(c)}
@@ -398,7 +551,7 @@ function renderDetail(){
   };
   bindNote('#dWhat','what'); bindNote('#dWhy','why'); bindNote('#dDid','did');
 }
-function getCard(id){ return db.cards.find(c=>c.id===id); }
+function getCard(id){ if(!id) return; for(const m of Object.values(MODS)){ const c=(db[m.cardsKey]||[]).find(x=>x.id===id); if(c) return c; } }
 function logCard(c, action, detail, by){ const at=nowISO(); c.history.push({at, by:by||db.signer||'User', action, detail}); c.updated=at; }
 function cardAction(a,id){
   const c = getCard(id); if(!c) return;
@@ -414,14 +567,20 @@ function cardAction(a,id){
 let editing = null;
 function openEditor(c){
   editing = c || null;
-  $('#dlgId').textContent = c ? c.id : cardId(db.nextNum);
-  $('#dlgTitle').textContent = c ? 'Edit Defect Card' : 'Raise Defect Card';
+  const m=activeMod();
+  $('#dlgId').textContent = c ? c.id : cardId(db[m.nextKey], m.prefix);
+  $('#dlgTitle').textContent = c ? m.edit : m.raise;
   $('#cTitle').value = c?.title || '';
   $('#cDesc').value = c?.desc || '';
-  $('#cCat').value = c?.category || 'Home';
-  $('#cPri').value = c?.priority || 'med';
+  $('#cCat').value = c?.category || m.defaultCat;
+  $('#cPri').value = c?.priority || m.defaultPri;
   $('#cStatus').value = c?.status || 'open';
   $('#cDue').value = c?.due || '';
+  if($('#cReg')){ $('#cReg').value=c?.acReg||''; $('#cAta').value=c?.ata||''; $('#cMel').checked=!!c?.mel; }
+  if($('#cKcal')){ $('#cKcal').value=c?.kcal??''; $('#cProt').value=c?.protein??''; $('#cAmt').value=c?.amount||''; }
+  $('#avFields')?.classList.toggle('hidden', m.extras!=='av');
+  $('#hnFields')?.classList.toggle('hidden', m.extras!=='hn');
+  $('#addCatBtn')?.classList.toggle('hidden', !m.customCats);
   $('#cDelete').classList.toggle('hidden', !c);
   const allowDone = !!(c && c.status==='done');
   const doneOpt=$('#cStatus').querySelector('option[value=done]');
@@ -433,19 +592,22 @@ function openEditor(c){
 }
 function saveEditor(e){
   e.preventDefault();
+  const m=activeMod();
   const v = {title:$('#cTitle').value.trim(), desc:$('#cDesc').value.trim(), category:$('#cCat').value, priority:$('#cPri').value, status:$('#cStatus').value, due:$('#cDue').value};
+  if(m.extras==='av'){ v.acReg=$('#cReg').value.trim().toUpperCase(); v.ata=$('#cAta').value.trim(); v.mel=!!$('#cMel').checked; }
+  if(m.extras==='hn'){ v.kcal=$('#cKcal').value; v.protein=$('#cProt').value; v.amount=$('#cAmt').value.trim(); }
   if(!v.title) return;
   if(editing){
     const c=editing, changes=[];
-    const labels={title:'Title',desc:'Description',category:'Category',priority:'Priority',status:'Status',due:'Due date'};
-    const show=(k,x)=> k==='priority'?priOf(x).l : k==='status'?statOf(x).l : (x||'—');
-    for(const k of Object.keys(v)) if(c[k]!==v[k]){ changes.push(k==='desc'?'Description edited':`${labels[k]}: ${show(k,c[k])} → ${show(k,v[k])}`); c[k]=v[k]; }
+    const labels={title:'Title',desc:'Description',category:'Category',priority:'Priority',status:'Status',due:'Due date',acReg:'Registration',ata:'ATA',mel:'MEL',kcal:'kcal',protein:'Protein',amount:'Amount'};
+    const show=(k,x)=> k==='priority'?priOf(x).l : k==='status'?statOf(x).l : k==='mel'?(x?'Yes':'No') : (x||'—');
+    for(const k of Object.keys(v)) if(c[k]!==v[k]){ changes.push(k==='desc'?'Description edited':`${labels[k]||k}: ${show(k,c[k])} → ${show(k,v[k])}`); c[k]=v[k]; }
     if(changes.length){ logCard(c,'Card amended',changes.join('; ')); save(); toast(`${c.id} updated`); }
     ui.selectedId=c.id;
   } else {
-    const t=nowISO(), n=db.nextNum++;
-    const c={num:n,id:cardId(n),...v,what:'',why:'',did:'',created:t,updated:t,signoff:null,history:[{at:t,by:db.signer||'User',action:'Card raised',detail:`Priority ${priOf(v.priority).l}, category ${v.category}`}]};
-    db.cards.push(c); save(); toast(`${c.id} raised`);
+    const t=nowISO(), n=db[m.nextKey]++;
+    const c={num:n,id:cardId(n,m.prefix),...v,what:'',why:'',did:'',created:t,updated:t,signoff:null,history:[{at:t,by:db.signer||'User',action:'Card raised',detail:`Priority ${priOf(v.priority).l}, category ${v.category}`}]};
+    db[m.cardsKey].push(c); save(); toast(`${c.id} raised`);
     ui.selectedId=c.id;
   }
   $('#cardDlg').close(); render();
@@ -454,8 +616,9 @@ function deleteEditing(){
   if(!editing) return;
   if(!confirm(`Delete ${editing.id} permanently?`)) return;
   const id=editing.id;
-  db.cards = db.cards.filter(c=>c!==editing);
-  if(db.currentId===id) db.currentId=null;
+  const m=MODS[modOfCard(id)]||activeMod();
+  db[m.cardsKey] = (db[m.cardsKey]||[]).filter(c=>c!==editing);
+  if(db.currentId===id){ db.currentId=null; db.currentMod='life'; }
   if(ui.selectedId===id) ui.selectedId=null;
   save(); $('#cardDlg').close(); render(); toast('Card deleted');
 }
@@ -496,8 +659,15 @@ function padBind(){
 let signing = null;
 function openSign(c){
   signing=c;
+  const m=MODS[modOfCard(c.id)]||activeMod();
   $('#signId').textContent=c.id;
   $('#signCardTitle').textContent=c.title;
+  if($('#signHeadTitle')) $('#signHeadTitle').textContent=m.signTitle;
+  if($('#signWhatLab')) $('#signWhatLab').textContent=m.whatL;
+  if($('#signWhyLab')) $('#signWhyLab').textContent=m.whyL;
+  if($('#signDidLab')) $('#signDidLab').textContent=m.didL;
+  $('#signWhat').placeholder=m.whatPh; $('#signWhy').placeholder=m.whyPh; $('#signDid').placeholder=m.didPh;
+  const acc=$('#signForm .accept-btn'); if(acc) acc.textContent=m.accept;
   $('#signName').value=db.signer||'';
   $('#signWhat').value=c.what||'';
   $('#signWhy').value=c.why||'';
@@ -583,8 +753,8 @@ function addShop(e){
 
 /* ---------- backup ---------- */
 function exportJSON(){
-  const blob=new Blob([JSON.stringify({app:'LifeMRO', exported:nowISO(), data:db},null,2)],{type:'application/json'});
-  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`lifemro-backup-${todayStr()}.json`; document.body.appendChild(a); a.click(); a.remove();
+  const blob=new Blob([JSON.stringify({app:'Global Aerospace Maintenance', exported:nowISO(), data:db},null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`gam-backup-${todayStr()}.json`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000); toast('Backup exported');
 }
 function importJSON(file){
@@ -592,11 +762,14 @@ function importJSON(file){
   r.onload=()=>{
     try{
       const j=JSON.parse(r.result); const d=j.data||j;
-      if(!Array.isArray(d.cards)||!Array.isArray(d.shopping)) throw new Error('Not a LifeMRO backup');
-      if(!confirm(`Import backup with ${d.cards.length} cards and ${d.shopping.length} shopping items? This replaces current data.`)) return;
+      if(!Array.isArray(d.cards)||!Array.isArray(d.shopping)) throw new Error('Not a recognized backup');
+      if(!confirm(`Import backup with ${d.cards.length} life cards and ${d.shopping.length} shopping items? This replaces current data.`)) return;
       d.nextNum = Math.max(d.nextNum||1, ...d.cards.map(c=>(c.num||0)+1), 1);
-      if(d.currentId && !d.cards.some(c=>c.id===d.currentId)) d.currentId=null;
-      db=d; ui.group=db.group||'store'; ui.selectedId=null; save(); render(); toast('Backup imported');
+      db=d; ensureCollections();
+      d.avNextNum = Math.max(db.avNextNum||1, ...(db.avCards||[]).map(c=>(c.num||0)+1), 1);
+      d.hnNextNum = Math.max(db.hnNextNum||1, ...(db.hnCards||[]).map(c=>(c.num||0)+1), 1);
+      if(db.currentId && !getCard(db.currentId)) { db.currentId=null; db.currentMod='life'; }
+      ui.group=db.group||'store'; ui.selectedId=null; save(); render(); toast('Backup imported');
     }catch(err){ alert('Import failed: '+err.message); }
   };
   r.readAsText(file);
@@ -620,17 +793,11 @@ function padTime(n){ return String(n).padStart(2,'0'); }
 
 function init(){
   load();
-  fillSelect($('#fCat'), CATS.map(c=>[c,c])); fillSelect($('#cCat'), CATS.map(c=>[c,c]));
   fillSelect($('#fStatus'), STATS.map(s=>[s.k,s.l])); fillSelect($('#cStatus'), STATS.map(s=>[s.k,s.l]));
-  fillSelect($('#fPri'), PRIS.map(p=>[p.k,p.l])); fillSelect($('#cPri'), PRIS.map(p=>[p.k,p.l]));
   fillSelect($('#sCat'), SHOP_CATS.map(c=>[c,c]));
-  $('#fCat').value=''; $('#fStatus').value=''; $('#fPri').value='';
-  CATS.forEach(c=>{
-    $('#segCat').insertAdjacentHTML('beforeend', `<button type="button" data-val="${esc(c)}">${esc(c)}</button>`);
-    $('#segCCat').insertAdjacentHTML('beforeend', `<button type="button" data-val="${esc(c)}">${esc(c)}</button>`);
-  });
-  PRIS.forEach(p=>$('#segCPri').insertAdjacentHTML('beforeend', `<button type="button" data-val="${p.k}" class="tone-${p.k}">${esc(p.l)}</button>`));
+  $('#fStatus').value='';
   STATS.forEach(st=>$('#segCStatus').insertAdjacentHTML('beforeend', `<button type="button" data-val="${st.k}">${esc(st.l)}</button>`));
+  refreshModControls();
   bindSeg('#segStatus','#fStatus');
   bindSeg('#segPri','#fPri');
   bindSeg('#segCat','#fCat');
@@ -638,6 +805,7 @@ function init(){
   bindSeg('#segCPri','#cPri',()=>{});
   bindSeg('#segCStatus','#cStatus',()=>{});
   bindSeg('#segCCat','#cCat',()=>{});
+  $('#addCatBtn')?.addEventListener('click', addCustomCat);
   $('#homeLink').addEventListener('click',e=>{ e.preventDefault(); showTab('home'); });
   ['#fSearch','#fCat','#fStatus','#fPri','#fSort'].forEach(s=>$(s).addEventListener('input',()=>{ if(s!=='#fSort') ui.onlyOverdue=false; renderCards(); }));
   $('#newCardBtn').onclick=()=>openEditor(null);
@@ -656,8 +824,8 @@ function init(){
     if(a==='export') exportJSON();
     else if(a==='import') $('#importFile').click();
     else if(a==='signer'){ const s=prompt('Default name/initials for sign-off and log entries:', db.signer||''); if(s!==null){ db.signer=s.trim(); save(); toast('Signer saved'); } }
-    else if(a==='reset'){ if(confirm('Replace ALL data with the sample data?')){ db=sampleData(); db.currentId=null; ui.selectedId=null; save(); render(); toast('Reset to sample data'); } }
-    else if(a==='wipe'){ if(confirm('Delete ALL cards and shopping items? Export a backup first if needed.')){ db={version:1,nextNum:1,cards:[],shopping:[],signer:db.signer||'',group:ui.group,currentId:null}; ui.selectedId=null; save(); render(); toast('All data cleared'); } }
+    else if(a==='reset'){ if(confirm('Replace ALL data with the sample data?')){ db=sampleData(); ui.selectedId=null; ui.mod='life'; save(); render(); toast('Reset to sample data'); } }
+    else if(a==='wipe'){ if(confirm('Delete ALL cards and shopping items? Export a backup first if needed.')){ db={version:1,nextNum:1,cards:[],shopping:[],signer:db.signer||'',group:ui.group,currentId:null,currentMod:'life',avCards:[],avNextNum:1,hnCards:[],hnNextNum:1,hnCustomCats:[]}; ui.selectedId=null; ui.mod='life'; save(); render(); toast('All data cleared'); } }
   });
   $('#importFile').onchange=e=>{ const f=e.target.files[0]; if(f) importJSON(f); e.target.value=''; };
   tick(); setInterval(tick, 30000);

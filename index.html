@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>LifeMRO — Personal Maintenance System</title>
+<title>Global Aerospace Maintenance</title>
 <meta name="theme-color" content="#0b1b33" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#070b14" media="(prefers-color-scheme: dark)">
-<meta name="description" content="LifeMRO: defect cards, shopping list and dashboard for everyday life, MRO style.">
+<meta name="description" content="Global Aerospace Maintenance: aviation and personal maintenance cards, shopping and training log.">
+<meta name="apple-mobile-web-app-title" content="GAM">
+<meta name="application-name" content="GAM">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -17,10 +19,10 @@
 <div class="appbar">
 <header class="topbar">
   <a class="brand" href="#home" id="homeLink">
-    <div class="logo" aria-hidden="true">L</div>
+    <div class="logo" aria-hidden="true">G</div>
     <div>
-      <div class="brand-name">LifeMRO</div>
-      <div class="brand-sub">Personal Maintenance &amp; Logistics</div>
+      <div class="brand-name">Global Aerospace</div>
+      <div class="brand-sub">Maintenance</div>
     </div>
   </a>
   <div class="top-actions">
@@ -197,6 +199,21 @@
       <select id="cStatus" class="sr-only" tabindex="-1" aria-hidden="true"></select>
     </div>
     <label>Due date<input type="date" id="cDue"></label>
+    <div id="avFields" class="mod-fields hidden">
+      <label>Aircraft registration / tail number<input id="cReg" maxlength="12" placeholder="e.g. LZ-ABC" class="mono" autocomplete="off"></label>
+      <div class="row2">
+        <label>ATA chapter<input id="cAta" maxlength="10" placeholder="e.g. 32-41" class="mono"></label>
+        <label class="check mel-check"><input type="checkbox" id="cMel"> MEL / deferral</label>
+      </div>
+    </div>
+    <div id="hnFields" class="mod-fields hidden">
+      <div class="row3">
+        <label>kcal<input id="cKcal" type="number" min="0" step="1" placeholder="kcal" inputmode="numeric"></label>
+        <label>Protein (g)<input id="cProt" type="number" min="0" step="0.1" placeholder="g" inputmode="decimal"></label>
+        <label>Amount<input id="cAmt" maxlength="40" placeholder="e.g. 500 ml, 1 serving"></label>
+      </div>
+    </div>
+    <button type="button" class="btn ghost hidden" id="addCatBtn">＋ Add category</button>
     <div class="dlg-foot">
       <button type="button" class="btn danger ghost" id="cDelete">Delete</button>
       <span class="spacer"></span>
@@ -213,15 +230,15 @@
       <button type="button" class="btn ghost" data-close>Back</button>
       <div class="sign-head-mid">
         <span class="mono" id="signId"></span>
-        <h3>Sign-off</h3>
+        <h3 id="signHeadTitle">Sign-off</h3>
       </div>
       <span class="sign-head-spacer"></span>
     </div>
     <p class="sign-card-title" id="signCardTitle"></p>
     <div class="sign-fields">
-      <label>What is wrong<input id="signWhat" required maxlength="200" placeholder="Complaint / defect"></label>
-      <label>Why<input id="signWhy" required maxlength="200" placeholder="Cause / reason"></label>
-      <label>What I did<textarea id="signDid" required maxlength="500" rows="2" placeholder="Correction / action taken"></textarea></label>
+      <label><span id="signWhatLab">What is wrong</span><input id="signWhat" required maxlength="200" placeholder="Complaint / defect"></label>
+      <label><span id="signWhyLab">Why</span><input id="signWhy" required maxlength="200" placeholder="Cause / reason"></label>
+      <label><span id="signDidLab">What I did</span><textarea id="signDid" required maxlength="500" rows="2" placeholder="Correction / action taken"></textarea></label>
       <label>Name or initials<input id="signName" required maxlength="40" placeholder="e.g. J.D."></label>
     </div>
     <div class="pad-wrap">
