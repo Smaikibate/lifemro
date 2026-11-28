@@ -2,7 +2,7 @@
 /* Global Aerospace Maintenance: extension layer (loaded after app.js).
    Adds Autopark / Finance / View modules, aircraft + vehicle registries, photos (IndexedDB),
    Aviation hub (time tracking, tech log, parts), module paging, collapsible lists, Today providers,
-   HTN sub-modules, Recent entries, Today (due/dated/logged today only). */
+   HTN sub-modules, Recent entries, Today (due/dated/logged today only), Time Tracking module. */
 
 /* ---------- constants / icons ---------- */
 const FL_CATS=['Tyres','Brakes','Engine','Transmission','Suspension/Steering','Electrical/Lights','Body','Interior','Service/Inspection'];
@@ -21,6 +21,7 @@ const ICONS={
   fn:'<circle cx="12" cy="12" r="9"/><path d="M15.500 8.700A4.200 4.200 0 0 0 9 10.200M7.800 12.100h6.200M7.800 14h6.200M15.500 15.300A4.200 4.200 0 0 1 9 13.800"/>',
   vw:'<path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   shop:'<path d="M6 7h15l-1.600 8.200A2 2 0 0 1 17.400 17H9.200A2 2 0 0 1 7.200 15.400L5 4H3"/><circle cx="9.500" cy="20" r="1.400"/><circle cx="17" cy="20" r="1.400"/>',
+  tt:'<circle cx="12" cy="13" r="8"/><path d="M12 13V9"/><path d="M9 2.5h6"/><path d="M12 2.5V4.5"/><path d="M16.5 5.2l1.6-1.6"/>',
 };
 const ico=(k,cls='mi')=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]||''}</svg>`;
 const fmtEur=n=>(Number(n)||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
@@ -63,10 +64,10 @@ Object.assign(MODS,{
 });
 MODS.av.subs=[['home','Home'],['cards','Defects'],['aircraft','Aircraft'],['time','Time'],['parts','Parts']]; MODS.av.subDefault='home';
 MODS.av.fields=[]; MODS.life.fields=[]; MODS.hn.fields=[];
-TABS.push('autopark','finance','view');
+TABS.push('autopark','finance','view','timetrack');
 Object.assign(TAB_MOD,{autopark:'fl',finance:'fn',view:'vw'});
 Object.assign(SRC,{
-  fl:{label:'Autopark',cls:'src-fl'}, fn:{label:'Finance',cls:'src-fn'}, vw:{label:'View',cls:'src-vw'},
+  fl:{label:'Autopark',cls:'src-fl'}, fn:{label:'Finance',cls:'src-fn'}, vw:{label:'View',cls:'src-vw'}, tt:{label:'Time Tracking',cls:'src-tt'},
 });
 SRC.av.label='Aviation'; SRC.hn.label='Health';
 for(const k of Object.keys(SRC)) SRC[k].svg=ICONS[k];
@@ -79,7 +80,7 @@ const SEED_VEHICLES=[
   {id:'veh-golf3',name:'VW Golf 3',plate:'',odo:'',specs:[{k:'Make',v:'Volkswagen'},{k:'Model',v:'Golf 3'}]},
 ];
 function ensureExt(d){
-  for(const k of ['flCards','fnCards','vwCards','vehicles','aircraft','avSessions','avParts','techLog']) if(!Array.isArray(d[k])) d[k]=[];
+  for(const k of ['flCards','fnCards','vwCards','vehicles','aircraft','avSessions','avParts','techLog','ttEntries']) if(!Array.isArray(d[k])) d[k]=[];
   for(const k of ['flNextNum','fnNextNum','vwNextNum']) if(!(d[k]>0)) d[k]=1;
   if(!d.view||typeof d.view!=='object') d.view={theme:'auto',text:'normal'};
   d.seeded=d.seeded||{};
@@ -309,6 +310,7 @@ function homeTiles(){
   const sess=(db.avSessions||[]).filter(s=>!s.end).length;
   return [
     {go:'dashboard',cls:'today',ico:'today',name:'Today',meta:(()=>{ const it=typeof getTodayItems==='function'?getTodayItems():[]; const n=it.filter(i=>i.level!=='logged').length,l=it.filter(i=>i.level==='logged').length; return n||l?`${n} for today${l?` · ${l} logged`:''}`:'Nothing for today'; })(),count:(typeof getTodayItems==='function'?getTodayItems():[]).length},
+    {go:'timetrack',cls:'tt',ico:'tt',name:'Time Tracking / Време',meta:(()=>{ const r=(db.ttEntries||[]).find(e=>e.start&&!e.end); if(r) return 'Време · running'; const n=(db.ttEntries||[]).filter(e=>e.end&&(localDate(e.start)===todayStr()||localDate(e.end)===todayStr())).length; return n?`Време · ${n} today`:'Време · start and stop'; })(),count:(db.ttEntries||[]).filter(e=>e.start&&!e.end).length||(db.ttEntries||[]).length||'',mod:'tt'},
     {go:'aviation',cls:'av',ico:'av',name:'Aviation',meta:`Авиация · ${open('av')} open${sess?' · working':''}`,count:open('av'),mod:'av'},
     {go:'autopark',cls:'fl',ico:'fl',name:'Autopark',meta:`Автопарк · ${(db.vehicles||[]).length} vehicles${trk?` · ${trk} due`:''}`,count:open('fl'),mod:'fl'},
     {go:'health',cls:'hn',ico:'hn',name:'Health, Training and Nutrition',meta:`Здраве, тренировки и хранене · ${open('hn')} open`,count:open('hn'),mod:'hn'},
@@ -638,12 +640,12 @@ XACT['av-note']=()=>{
 EXTPAGES['av:time']=host=>{
   const p=ui.avPeriod||'week', tt=totals(periodFrom(p)); const max=Math.max(1,...Object.values(tt.by));
   const days=new Map();
-  for(const s of db.avSessions){ const k=localDate(s.start); if(!days.has(k)) days.set(k,{s:[],c:[]}); days.get(k).s.push(s); }
+  for(const s of (typeof avTimeSources==='function'?avTimeSources():db.avSessions)){ const k=localDate(s.start); if(!days.has(k)) days.set(k,{s:[],c:[]}); days.get(k).s.push(s); }
   for(const c of db.avCards) if(c.signoff){ const k=localDate(c.signoff.at); if(!days.has(k)) days.set(k,{s:[],c:[]}); days.get(k).c.push(c); }
   const keys=[...days.keys()].sort().reverse().slice(0,30);
   const inner=keys.length?keys.map(k=>{ const d=days.get(k); const tot=d.s.reduce((a,s)=>a+msIn(s,new Date(0),new Date(8.64e15)),0);
     return `<div class="day"><div class="day-h"><b>${k}</b><span class="mono">${fmtDur(tot)}</span></div>
-      ${d.s.sort((a,b)=>b.start.localeCompare(a.start)).map(s=>`<div class="sess"><span class="mono">${fmtTime(s.start)}–${s.end?fmtTime(s.end):'now'}</span><span class="t">${esc(s.acReg||'—')} ${esc(s.note||(s.cardId?s.cardId:''))}</span><span class="mono">${fmtDur(msIn(s,new Date(0),new Date(8.64e15)))}</span><button class="btn ghost" data-x="ses-edit" data-id="${s.id}">Edit</button></div>`).join('')}
+      ${d.s.sort((a,b)=>b.start.localeCompare(a.start)).map(s=>`<div class="sess"><span class="mono">${fmtTime(s.start)}–${s.end?fmtTime(s.end):'now'}</span><span class="t">${esc(s.acReg||'—')} ${esc(s.src==='tt'?'Time Tracking':(s.note||(s.cardId?s.cardId:'')))}</span><span class="mono">${fmtDur(msIn(s,new Date(0),new Date(8.64e15)))}</span><button class="btn ghost" data-x="${s.src==='tt'?'tt-edit':'ses-edit'}" data-id="${s.id}">Edit</button></div>`).join('')}
       ${d.c.map(c=>`<div class="sess crs"><span class="mono">✔ ${esc(c.id)}</span><span class="t">${esc(c.title)} ${c.acReg?'· '+esc(c.acReg):''}</span><span class="muted small">CRS ${fmtTime(c.signoff.at)}</span></div>`).join('')}</div>`; }).join(''):'<div class="empty">No sessions yet. Start one on the Home page.</div>';
   host.innerHTML=`<div class="panel"><div class="panel-head"><h3>Hours per aircraft</h3>
       <div class="seg seg-sm">${['today','week','month'].map(k=>`<button type="button" data-x="av-period" data-p="${k}" class="${k===p?'active':''}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div></div>
@@ -1129,3 +1131,240 @@ if(typeof db!=='undefined'&&db){ if(migrateHn(db)&&db._hnMigrated){ delete db._h
 try{ const s=localStorage.getItem(HN_SUB_KEY); if(['health','training','nutrition'].includes(s)) ui.sub.hn=s; }catch(_){}
 
 { const _load=load; load=function(){ _load(); if(db&&db._hnMigrated){ delete db._hnMigrated; save(); } try{ const s=localStorage.getItem(HN_SUB_KEY); if(['health','training','nutrition'].includes(s)) ui.sub.hn=s; }catch(_){} }; }
+
+/* ================= v8: Time Tracking module ================= */
+function fmtHMS(ms){ const s=Math.max(0,Math.floor(Number(ms)/1000)); return `${pad(Math.floor(s/3600))}:${pad(Math.floor((s%3600)/60))}:${pad(s%60)}`; }
+function ttEntries(){ return db.ttEntries||(db.ttEntries=[]); }
+const ttRunning=()=>ttEntries().find(e=>e.start&&!e.end);
+function ttMs(e,from,to){ return msIn({start:e.start,end:e.end},from||new Date(0),to||new Date(8.64e15)); }
+function ttAssignLabel(e){
+  const a=e&&e.assign; if(!a||!a.mod) return 'Unassigned';
+  if(a.mod==='av') return 'Aviation'+(a.acReg?' · '+a.acReg:'')+(a.cardId?' · '+a.cardId:'');
+  if(a.mod==='fl') return 'Autopark'+(a.vehId?' · '+(vehName(a.vehId)||a.vehId):'');
+  if(a.mod==='hn') return 'Health, Training and Nutrition · '+hnSubLabel(a.hnSub||'health');
+  if(a.mod==='fn') return 'Finance';
+  if(a.mod==='vw') return 'View';
+  if(a.mod==='shop') return 'Shopping';
+  return 'Unassigned';
+}
+function ttSave(touch){ if(touch) touch.updated=nowISO(); save(); }
+function ttStart(){
+  if(ttRunning()){ toast('A session is already running'); return; }
+  const t=nowISO();
+  ttEntries().push({id:'tt-'+uid(),start:t,end:null,note:'',assign:null,created:t,updated:t});
+  save(); render(); toast('Time tracking started');
+}
+function ttStop(id){
+  const e=id?ttEntries().find(x=>x.id===id):ttRunning();
+  if(!e||e.end) return;
+  e.end=nowISO(); e.updated=nowISO(); save(); render(); toast('Stopped · '+fmtHMS(ttMs(e)));
+}
+function ttDelete(id){
+  const e=ttEntries().find(x=>x.id===id); if(!e) return;
+  if(!confirm('Delete this time entry?')) return;
+  db.ttEntries=ttEntries().filter(x=>x.id!==id); save(); render(); toast('Entry deleted');
+}
+function openTtEdit(e){
+  e=typeof e==='string'?ttEntries().find(x=>x.id===e):e; if(!e) return;
+  const d=ensureDialog('ttEditDlg',`<form class="dlg" id="ttEditForm" method="dialog"><div class="dlg-head"><h3>Edit time entry</h3><button type="button" class="x" data-close aria-label="Close">✕</button></div>
+    <div class="row2"><label>Start<input type="datetime-local" id="ttSt" required value="${toLocalInput(e.start)}"></label>
+    <label>End<input type="datetime-local" id="ttEn" value="${toLocalInput(e.end)}"></label></div>
+    <p class="muted small">Leave End empty to keep this entry running. Duration is computed from start and end.</p>
+    <label>Note (optional)<input id="ttNote" maxlength="120" value="${esc(e.note||'')}" placeholder="Optional"></label>
+    <div class="dlg-foot"><button type="button" class="btn danger ghost" id="ttDel">Delete</button><span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn primary lg">Save</button></div></form>`);
+  $('#ttEditForm').onsubmit=ev=>{ ev.preventDefault();
+    const start=fromLocalInput($('#ttSt').value), end=$('#ttEn').value?fromLocalInput($('#ttEn').value):null;
+    if(!start){ toast('Start is required'); return; }
+    if(end&&new Date(end)<new Date(start)){ toast('End is before start'); return; }
+    if(!end&&ttRunning()&&ttRunning().id!==e.id){ toast('Another session is already running'); return; }
+    Object.assign(e,{start,end,note:$('#ttNote').value.trim(),updated:nowISO()}); save(); d.close(); render(); toast('Entry saved'); };
+  $('#ttDel').onclick=()=>{ d.close(); ttDelete(e.id); };
+  d.showModal();
+}
+function openTtAdd(){
+  const now=new Date(), start=new Date(now-3600e3).toISOString();
+  const d=ensureDialog('ttEditDlg',`<form class="dlg" id="ttEditForm" method="dialog"><div class="dlg-head"><h3>Add past entry</h3><button type="button" class="x" data-close aria-label="Close">✕</button></div>
+    <div class="row2"><label>Start<input type="datetime-local" id="ttSt" required value="${toLocalInput(start)}"></label>
+    <label>End<input type="datetime-local" id="ttEn" required value="${toLocalInput(nowISO())}"></label></div>
+    <label>Note (optional)<input id="ttNote" maxlength="120" placeholder="Optional"></label>
+    <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn primary lg">Save</button></div></form>`);
+  $('#ttEditForm').onsubmit=ev=>{ ev.preventDefault();
+    const st=fromLocalInput($('#ttSt').value), en=fromLocalInput($('#ttEn').value);
+    if(!st||!en){ toast('Start and end are required'); return; }
+    if(new Date(en)<new Date(st)){ toast('End is before start'); return; }
+    const t=nowISO(); ttEntries().push({id:'tt-'+uid(),start:st,end:en,note:$('#ttNote').value.trim(),assign:null,created:t,updated:t});
+    save(); d.close(); render(); toast('Entry added'); };
+  d.showModal();
+}
+function openTtAssign(e){
+  e=typeof e==='string'?ttEntries().find(x=>x.id===e):e; if(!e) return;
+  const a=e.assign||{};
+  const mods=[
+    {mod:'',label:'Unassigned',ico:'today'},
+    {mod:'av',label:'Aviation',ico:'av'},
+    {mod:'fl',label:'Autopark',ico:'fl'},
+    {mod:'hn',label:'Health',ico:'hn',hnSub:'health'},
+    {mod:'hn',label:'Training',ico:'hn',hnSub:'training'},
+    {mod:'hn',label:'Nutrition',ico:'hn',hnSub:'nutrition'},
+    {mod:'fn',label:'Finance',ico:'fn'},
+    {mod:'vw',label:'View',ico:'vw'},
+    {mod:'shop',label:'Shopping',ico:'shop'},
+  ];
+  const isOn=(m)=>{
+    if(!a.mod&&!m.mod) return true;
+    if(m.mod==='hn') return a.mod==='hn'&&(a.hnSub||'health')===m.hnSub;
+    return a.mod===m.mod&&!m.hnSub;
+  };
+  const d=ensureDialog('ttAsgDlg',`<div class="dlg" id="ttAsg"><div class="dlg-head"><h3>Assign entry</h3><button type="button" class="x" data-close aria-label="Close">✕</button></div>
+    <p class="muted small">${esc(fmtTime(e.start))}–${e.end?esc(fmtTime(e.end)):'now'} · ${fmtHMS(ttMs(e))}</p>
+    <div class="filter-label">Module</div>
+    <div class="tt-asg-grid" id="ttModGrid">${mods.map((m,i)=>`<button type="button" data-i="${i}" class="${isOn(m)?'active':''}">${ico(m.ico,'')}<span>${esc(m.label)}</span></button>`).join('')}</div>
+    <div id="ttAsgExtra"></div>
+    <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn primary lg" id="ttAsgGo">Save assignment</button></div></div>`,'tt-asg-dlg');
+  let pick={mod:a.mod||'',hnSub:a.hnSub||'',acReg:a.acReg||'',cardId:a.cardId||'',vehId:a.vehId||''};
+  const extra=$('#ttAsgExtra');
+  const paintExtra=()=>{
+    if(pick.mod==='av'){
+      const cards=(db.avCards||[]).filter(c=>!pick.acReg||(c.acReg||'').toUpperCase()===pick.acReg.toUpperCase());
+      extra.innerHTML=`<label>Aircraft<select id="ttAc"><option value="">No specific aircraft</option>${(db.aircraft||[]).map(x=>`<option value="${esc(x.reg)}" ${x.reg===pick.acReg?'selected':''}>${esc(x.reg)}${x.type?' · '+esc(x.type):''}</option>`).join('')}</select></label>
+        <label>Card (optional)<select id="ttCard"><option value="">No specific card</option>${cards.map(c=>`<option value="${c.id}" ${c.id===pick.cardId?'selected':''}>${esc(c.id)} · ${esc(c.title)}</option>`).join('')}</select></label>`;
+      $('#ttAc').onchange=()=>{ pick.acReg=$('#ttAc').value; if(pick.acReg) ensureAircraft(pick.acReg); pick.cardId=''; paintExtra(); };
+      $('#ttCard').onchange=()=>{ pick.cardId=$('#ttCard').value; const c=getCard(pick.cardId); if(c&&c.acReg) pick.acReg=c.acReg; };
+    } else if(pick.mod==='fl'){
+      extra.innerHTML=`<label>Vehicle<select id="ttVeh"><option value="">No specific vehicle</option>${(db.vehicles||[]).map(v=>`<option value="${v.id}" ${v.id===pick.vehId?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>`;
+      $('#ttVeh').onchange=()=>{ pick.vehId=$('#ttVeh').value; };
+    } else extra.innerHTML='';
+  };
+  paintExtra();
+  $('#ttModGrid').onclick=ev=>{
+    const b=ev.target.closest('button[data-i]'); if(!b) return;
+    const m=mods[+b.dataset.i];
+    pick={mod:m.mod,hnSub:m.hnSub||'',acReg:m.mod==='av'?pick.acReg:'',cardId:m.mod==='av'?pick.cardId:'',vehId:m.mod==='fl'?pick.vehId:''};
+    $$('#ttModGrid button').forEach(x=>x.classList.toggle('active',x===b));
+    paintExtra();
+  };
+  $('#ttAsgGo').onclick=()=>{
+    e.assign=pick.mod?{mod:pick.mod,hnSub:pick.hnSub||undefined,acReg:pick.acReg||undefined,cardId:pick.cardId||undefined,vehId:pick.vehId||undefined}:null;
+    e.updated=nowISO(); save(); d.close(); render(); toast(pick.mod?'Assigned to '+ttAssignLabel(e):'Unassigned');
+  };
+  d.showModal();
+}
+
+function renderTtBar(){
+  const bar=$('#ttBar'); if(!bar) return;
+  const e=ttRunning();
+  const onTime=$('.view.active')?.id==='tab-timetrack';
+  if(!e||onTime){ bar.classList.add('hidden'); bar.innerHTML=''; return; }
+  bar.classList.remove('hidden');
+  bar.innerHTML=`<div class="ct">${ico('tt','')}<div><span class="k">Time tracking</span><div class="v mono" data-tthms="${e.start}">${fmtHMS(Date.now()-new Date(e.start))}</div></div></div>
+    <button type="button" class="btn danger" id="ttBarStop">■ Stop</button>`;
+  $('#ttBarStop').onclick=()=>ttStop(e.id);
+}
+function renderTime(){
+  const t=$('#ttTitle'); if(t) t.innerHTML=`${ico('tt','h-ico')}<span>Time Tracking / Време</span>`;
+  const host=$('#ttPane'); if(!host) return;
+  const run=ttRunning();
+  const today=startOfDay(), week=startOfWeek();
+  const list=ttEntries().slice().sort((a,b)=>((b.end||'9999')+(b.start)).localeCompare((a.end||'9999')+(a.start)));
+  const sum=(from)=>ttEntries().reduce((n,e)=>n+ttMs(e,from),0);
+  const clock=run?`<div class="tt-clock mono" id="ttClock" data-tthms="${run.start}">${fmtHMS(Date.now()-new Date(run.start))}</div>
+    <p class="muted tt-since">Started ${fmtDT(run.start)}</p>
+    <div class="tt-actions"><button type="button" class="btn-tt stop" id="ttStop">■ Stop</button></div>`
+    :`<div class="tt-clock mono" id="ttClock">00:00:00</div>
+    <div class="tt-actions"><button type="button" class="btn-tt start" id="ttStart">▶ Start</button></div>`;
+  const rows=list.map(e=>{
+    const lab=ttAssignLabel(e);
+    const un=lab==='Unassigned';
+    return `<div class="tt-row" data-id="${e.id}"><div class="t"><div class="mono">${fmtDT(e.start).slice(11,16)}–${e.end?fmtDT(e.end).slice(11,16):'now'} · ${fmtDT(e.start).slice(0,10)}</div>
+      <div><b class="mono"${e.end?'':` data-tthms="${e.start}"`}>${e.end?fmtHMS(ttMs(e)):fmtHMS(Date.now()-new Date(e.start))}</b>${e.note?` · ${esc(e.note)}`:''}</div>
+      <div><span class="badge ${un?'unassigned':'cat-b'}">${esc(lab)}</span></div></div>
+      <div class="tt-acts"><button type="button" class="btn secondary" data-tt="asg" data-id="${e.id}">Assign</button>
+        <button type="button" class="btn ghost" data-tt="edit" data-id="${e.id}">Edit</button>
+        <button type="button" class="btn ghost" data-tt="del" data-id="${e.id}">Delete</button></div></div>`;
+  }).join('')||'<div class="empty">No entries yet. Press Start to begin.</div>';
+  host.innerHTML=`<div class="panel">${clock}</div>
+    <div class="stat-grid"><div class="stat"><div class="n mono" id="ttTodaySum">${fmtHMS(sum(today))}</div><div class="l">Today</div></div>
+      <div class="stat"><div class="n mono" id="ttWeekSum">${fmtHMS(sum(week))}</div><div class="l">This week</div></div>
+      <div class="stat"><div class="n">${ttEntries().length}</div><div class="l">Entries</div></div></div>
+    <div class="btn-row"><button type="button" class="btn secondary" id="ttAddPast">＋ Add past entry</button></div>
+    ${collapsible('tt:list','Entries',list.length,rows)}`;
+  const st=$('#ttStart'), sp=$('#ttStop');
+  if(st) st.onclick=()=>ttStart();
+  if(sp) sp.onclick=()=>ttStop();
+  $('#ttAddPast').onclick=()=>openTtAdd();
+  host.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.id, act=b.dataset.tt;
+    if(act==='asg') openTtAssign(id);
+    else if(act==='edit') openTtEdit(id);
+    else if(act==='del') ttDelete(id);
+  });
+}
+setInterval(()=>{ $$('[data-tthms]').forEach(el=>{ el.textContent=fmtHMS(Date.now()-new Date(el.dataset.tthms)); }); const td=$('#ttTodaySum'), tw=$('#ttWeekSum'); if(td) td.textContent=fmtHMS(ttEntries().reduce((n,e)=>n+ttMs(e,startOfDay()),0)); if(tw) tw.textContent=fmtHMS(ttEntries().reduce((n,e)=>n+ttMs(e,startOfWeek()),0)); },1000);
+
+/* Aviation totals: include assigned Time Tracking entries, never write them as avSessions (no double count). */
+function avTimeSources(){
+  const out=(db.avSessions||[]).map(s=>Object.assign({},s,{src:'av'}));
+  for(const e of ttEntries()){
+    if(!e.start||!e.assign||e.assign.mod!=='av') continue;
+    out.push({id:e.id,acReg:e.assign.acReg||'',cardId:e.assign.cardId||'',note:'Time Tracking',start:e.start,end:e.end,src:'tt'});
+  }
+  return out;
+}
+totals=function(from,to=new Date(8.64e15)){ const by={}; let sum=0; for(const s of avTimeSources()){ const ms=msIn(s,from,to); if(ms>0){ by[s.acReg||'—']=(by[s.acReg||'—']||0)+ms; sum+=ms; } } return {sum,by}; };
+XACT['tt-edit']=b=>openTtEdit(b.dataset.id);
+
+function recTt(e){
+  return {date:localDate(e.end||e.start),sort:e.updated||e.end||e.start,title:`Time · ${e.end?fmtHMS(ttMs(e)):fmtHMS(Date.now()-new Date(e.start))}`,
+    meta:`${fmtTime(e.start)}–${e.end?fmtTime(e.end):'now'} · ${ttAssignLabel(e)}${e.note?' · '+e.note:''}`,
+    open(){ showTab('timetrack'); }};
+}
+function ttFor(mod,pred){ return ttEntries().filter(e=>e.assign&&e.assign.mod===mod&&(!pred||pred(e))).map(recTt); }
+{ const _rf=recentFor; recentFor=function(m,sub){
+  const items=_rf(m,sub);
+  const [pg,arg]=(sub||'').split(':');
+  if(m.key==='hn') return items.concat(ttFor('hn',e=>(e.assign.hnSub||'health')===(sub||hnSub())));
+  if(m.key==='av'&&(pg==='home'||pg==='time'||pg==='cards')) return items.concat(ttFor('av'));
+  if(m.key==='av'&&pg==='ac'){ const a=(db.aircraft||[]).find(x=>x.id===arg); if(!a) return items; return items.concat(ttFor('av',e=>(e.assign.acReg||'').toUpperCase()===a.reg.toUpperCase())); }
+  if(m.key==='fl'&&pg==='veh'&&!arg) return items.concat(ttFor('fl'));
+  if(m.key==='fl'&&pg==='veh'&&arg) return items.concat(ttFor('fl',e=>e.assign.vehId===arg));
+  if(m.key==='fn') return items.concat(ttFor('fn'));
+  if(m.key==='vw') return items.concat(ttFor('vw'));
+  return items;
+}; }
+{ const _rs=renderShopping; renderShopping=function(){ _rs(); const host=$('#tab-shopping'); if(!host) return; let box=$('#shopRecent'); if(!box){ box=document.createElement('div'); box.id='shopRecent'; host.appendChild(box); } box.innerHTML=recentHTML('recent:shop', ttFor('shop')); }; }
+
+{ const _g=getTodayItems; getTodayItems=function(){
+  const items=_g();
+  const t=todayStr();
+  for(const e of ttEntries()){
+    const st=e.start&&localDate(e.start)===t, en=e.end&&localDate(e.end)===t;
+    if(!st&&!en) continue;
+    const run=!e.end;
+    items.push({key:'tt:'+e.id,mod:'tt',label:'Time Tracking'+(e.assign&&e.assign.mod?' · '+ttAssignLabel(e):' · Unassigned'),cls:'src-tt',svg:ICONS.tt,id:'',
+      title:run?`Running · ${fmtHMS(Date.now()-new Date(e.start))}`:`${fmtTime(e.start)}–${fmtTime(e.end)} · ${fmtHMS(ttMs(e))}${e.note?' · '+e.note:''}`,
+      due:t,level:'dated',whenText:run?'Running':(st&&en?'Today':st?'Started today':'Ended today'),
+      open(){ showTab('timetrack'); }});
+  }
+  const ord={today:0,dated:1,logged:2};
+  return items.sort((a,b)=>(ord[a.level]??9)-(ord[b.level]??9)||(a.due||'9999').localeCompare(b.due||'9999')||(a.title||'').localeCompare(b.title||''));
+}; }
+
+{ const _r=render; render=function(){
+  const v=$('.view.active')?.id;
+  if(v==='tab-timetrack'){
+    applyView(); renderTime(); renderContinue(); renderActionBar(); renderTtBar(); return;
+  }
+  _r(); renderTtBar();
+}; }
+{ const _ab=renderActionBar; renderActionBar=function(){
+  _ab();
+  if($('.view.active')?.id!=='tab-timetrack') return;
+  const run=ttRunning();
+  $('#actionBar').innerHTML=abtn('home','Home','⌂')+(run?abtn('tt-stop','Stop','■','warn'):abtn('tt-start','Start','▶','ok'))+abtn('today','Today','▣');
+  $$('#actionBar [data-act]').forEach(b=>b.onclick=()=>{
+    const a=b.dataset.act;
+    if(a==='tt-start') ttStart(); else if(a==='tt-stop') ttStop(); else barAction(a);
+  });
+}; }
+
+{ const _rcm=refreshModControls; refreshModControls=function(){ _rcm(); const t=$('#ttTitle'); if(t&&$('.view.active')?.id==='tab-timetrack') t.innerHTML=`${ico('tt','h-ico')}<span>Time Tracking / Време</span>`; }; }

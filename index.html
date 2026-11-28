@@ -44,6 +44,7 @@
   <input type="file" id="importFile" accept="application/json,.json" hidden>
 </header>
 <div id="continueBar" class="continue-bar hidden"></div>
+<div id="ttBar" class="tt-bar hidden" role="status"></div>
 </div>
 
 <main>
@@ -180,6 +181,14 @@
       <button class="btn ghost" id="clearChecked">Clear checked items</button>
     </div>
     <div id="shopGroups"></div>
+  </section>
+
+  <!-- TIME TRACKING -->
+  <section id="tab-timetrack" class="view">
+    <div class="section-head">
+      <h2 id="ttTitle">Time Tracking</h2>
+    </div>
+    <div id="ttPane"></div>
   </section>
 </main>
 

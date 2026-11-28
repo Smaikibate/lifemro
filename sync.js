@@ -5,7 +5,7 @@
    is tracked by content hash; changed records are queued and pushed; last-write-wins by updated_at; tombstones for deletes. */
 (()=>{
 const CLOUD={url:'https://xmtlwfdflibrbqduiqko.supabase.co',key:'sb_publishable_u7Wavj0QrLF6gvDphxgNqQ_ha2jgGse'};
-const COLL=['cards','avCards','hnCards','flCards','fnCards','vwCards','shopping','vehicles','aircraft','avSessions','avParts','techLog'];
+const COLL=['cards','avCards','hnCards','flCards','fnCards','vwCards','shopping','vehicles','aircraft','avSessions','avParts','techLog','ttEntries'];
 const LOCAL_ONLY=new Set(['currentId','currentMod']);
 const AUTH_KEY='gam.auth.v1', META_KEY='gam.sync.v1', BUCKET='gam-files';
 const S={state:'off',err:'',busy:null,timer:null,deb:null,trackT:null};
