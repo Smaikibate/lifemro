@@ -9,9 +9,11 @@
 <meta name="description" content="Global Aerospace Maintenance: aviation and personal maintenance cards, shopping and training log.">
 <meta name="apple-mobile-web-app-title" content="GAM">
 <meta name="application-name" content="GAM">
+<script>try{var v=JSON.parse(localStorage.getItem("lifemro.v1")).view||{};if(v.theme==="dark"||v.theme==="light")document.documentElement.dataset.theme=v.theme;document.documentElement.dataset.text=v.text==="large"?"large":"normal"}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -19,12 +21,13 @@
 <div class="appbar">
 <header class="topbar">
   <a class="brand" href="#home" id="homeLink">
-    <div class="logo" aria-hidden="true">G</div>
+    <img class="logo" src="icons/logo.svg" width="44" height="44" alt="" aria-hidden="true">
     <div>
       <div class="brand-name">Global Aerospace</div>
       <div class="brand-sub">Maintenance</div>
     </div>
   </a>
+  <button type="button" class="acct-btn" id="acctBtn" aria-label="Account and sync"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.9-4 4-6 7.5-6s6.6 2 7.500 6"/></svg><span class="acct-dot" id="acctDot"></span><span class="acct-txt" id="acctTxt">Sign in</span></button>
   <div class="top-actions">
     <span class="clock mono" id="clock"></span>
     <button class="btn ghost icon-only" id="menuBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false">
@@ -46,8 +49,10 @@
 <main>
   <!-- HOME / MODULES -->
   <section id="tab-home" class="view active">
-    <div class="section-head"><h2>Select module</h2><span class="muted" id="homeDate"></span></div>
+    <div class="home-hero"><img src="icons/logo.svg" width="72" height="72" alt="Global Aerospace Maintenance logo"><div><h1>Global Aerospace Maintenance</h1><span class="muted" id="homeDate"></span></div></div>
+    <div class="section-head"><h2>Select module</h2></div>
     <div class="modules" id="modules"></div>
+    <div class="pager" id="pager"></div>
   </section>
 
   <!-- DASHBOARD / TODAY -->
@@ -74,18 +79,16 @@
         <div id="shopProg"></div>
       </div>
     </div>
-    <div class="panel">
-      <div class="panel-head"><h3>Open by category · Defect Cards</h3></div>
-      <div id="byCat"></div>
-    </div>
   </section>
 
   <!-- CARDS -->
   <section id="tab-cards" class="view">
     <div class="section-head">
-      <h2>Defect Cards</h2>
+      <h2 id="modTitle">Aviation</h2>
       <button class="btn primary lg" id="newCardBtn"><span class="btn-ico" aria-hidden="true">＋</span> Raise Defect Card</button>
     </div>
+    <div class="subnav seg hidden" id="subnav" role="tablist"></div>
+    <div id="extPane" class="ext-pane hidden"></div>
     <div class="cards-split" id="cardsSplit">
       <div class="cards-list-pane">
         <div class="filters">
@@ -217,6 +220,7 @@
         <label>Amount<input id="cAmt" maxlength="40" placeholder="e.g. 500 ml, 1 serving"></label>
       </div>
     </div>
+    <div id="xFields" class="mod-fields"></div>
     <button type="button" class="btn ghost hidden" id="addCatBtn">＋ Add category</button>
     <div class="dlg-foot">
       <button type="button" class="btn danger ghost" id="cDelete">Delete</button>
@@ -266,5 +270,7 @@
 
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>
+<script src="ext.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>

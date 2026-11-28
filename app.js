@@ -39,7 +39,7 @@ const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(3
 const cardId = (n, prefix='DC') => prefix + '-' + String(n).padStart(4,'0');
 const isOverdue = c => c.status!=='done' && c.due && daysUntil(c.due) < 0;
 
-let db, ui = { group:'store', selectedId:null, mod:'life' };
+let db, ui = { group:'store', selectedId:null, mod:'av', sub:{} };
 
 const MODS = {
   life:{
@@ -154,7 +154,7 @@ function load(){
   if(!('currentId' in db)) db.currentId = null;
   if(db.currentId){
     db.currentMod = modOfCard(db.currentId);
-    if(!getCard(db.currentId)) { db.currentId=null; db.currentMod='life'; }
+    if(!getCard(db.currentId) || db.currentMod==='life') { db.currentId=null; db.currentMod='av'; }
   }
 }
 function save(){ localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -187,8 +187,9 @@ function stampHTML(c){
 }
 
 /* ---------- tabs / chrome ---------- */
-const TABS = ['home','dashboard','cards','shopping','aviation','health'];
-const TAB_MOD = {cards:'life', aviation:'av', health:'hn'};
+const TABS = ['home','dashboard','shopping','aviation','health'];
+const TAB_MOD = {aviation:'av', health:'hn'};
+const VISIBLE_MODS = k => k!=='life';  /* legacy Defect Cards (DC-) data is kept but the module is hidden */
 function isWorkTab(name){ return !!TAB_MOD[name]; }
 function isWorkView(){ return $('#tab-cards')?.classList.contains('active'); }
 function showTab(name){
@@ -259,7 +260,7 @@ function refreshModControls(){
   $('#addCatBtn')?.classList.toggle('hidden', !m.customCats);
   $('#avFields')?.classList.toggle('hidden', m.extras!=='av');
   $('#hnFields')?.classList.toggle('hidden', m.extras!=='hn');
-  const h2=$('#tab-cards .section-head h2'); if(h2) h2.textContent=m.title;
+  const h2=$("#modTitle"); if(h2) h2.textContent=m.title;
   const nb=$('#newCardBtn'); if(nb) nb.innerHTML=`<span class="btn-ico" aria-hidden="true">＋</span> ${esc(m.raise)}`;
   document.body.dataset.mod=m.key;
   syncSegs();
@@ -326,9 +327,9 @@ function renderActionBar(){
   const sel=getCard(ui.selectedId);
   let html='';
   if(view==='tab-home'){
-    html = abtn('today','Today','▣')+abtn('cards','Cards','⚑')+abtn('shop','Shop','🛒');
+    html = abtn('today','Today','▣')+abtn('aviation','Aviation','✈')+abtn('shop','Shop','🛒');
   } else if(view==='tab-dashboard'){
-    html = abtn('home','Home','⌂')+abtn('new','New','＋','primary')+abtn('cards','Cards','⚑')+abtn('shop','Shop','🛒');
+    html = abtn('home','Home','⌂')+abtn('new','New','＋','primary')+abtn('aviation','Aviation','✈')+abtn('shop','Shop','🛒');
   } else if(view==='tab-cards'){
     if(sel){
       const isCur = db.currentId===sel.id;
@@ -351,7 +352,7 @@ function renderActionBar(){
 function barAction(a){
   if(a==='home') showTab('home');
   else if(a==='today') showTab('dashboard');
-  else if(a==='cards'){ ui.selectedId=null; showTab('cards'); }
+  else if(a==='aviation'){ ui.selectedId=null; ui.sub.av='home'; showTab('aviation'); }
   else if(a==='shop') showTab('shopping');
   else if(a==='new'){ if(!isWorkView()) showTab(activeMod().tab); openEditor(null); }
   else if(a==='list') closeDetail();
@@ -425,14 +426,14 @@ function cardProvider(m){
       if(d!==null && d<0) level='overdue'; else if(d===0) level='today'; else if(isCur) level='current'; else if(d!==null && d<=7) level='soon';
       if(!level) continue;
       const src=SRC[m.key];
-      const extra = m.key==='av' ? (c.acReg||'') : m.key==='life' ? c.category : c.category;
+      const extra = m.labelOf ? m.labelOf(c) : m.key==='av' ? (c.acReg||'') : c.category;
       out.push({key:c.id, mod:m.key, label:src.label+(extra?' · '+extra:''), cls:src.cls, svg:src.svg,
         id:c.id, title:c.title, due:c.due, level, pri:c.priority, mel:c.mel, goable:true, cardId:c.id});
     }
     return out;
   };
 }
-Object.values(MODS).forEach(m=>registerToday(cardProvider(m)));
+Object.values(MODS).filter(m=>VISIBLE_MODS(m.key)).forEach(m=>registerToday(cardProvider(m)));
 function getTodayItems(){
   const items=[];
   for(const fn of TODAY_PROVIDERS){ try{ items.push(...(fn()||[])); }catch(e){ console.warn('today provider failed',e); } }
@@ -445,7 +446,7 @@ function openTodayItem(it){
 }
 function todayRow(it){
   const d=it.due?daysUntil(it.due):null;
-  const when = it.level==='overdue' ? `${-d}d late` : it.level==='today' ? 'Today' : it.level==='current' ? 'In progress' : (d!==null?`in ${d}d`:'');
+  const when = it.whenText || (it.level==='overdue' ? `${-d}d late` : it.level==='today' ? 'Today' : it.level==='current' ? 'In progress' : (d!==null?`in ${d}d`:''));
   const cur=it.cardId && db.currentId===it.cardId;
   return `<div class="up-row today-row ${it.level==='overdue'?'is-over':''}" data-key="${esc(it.key)}" data-mod="${it.mod}">
     <span class="src-badge ${it.cls}"><svg viewBox="0 0 24 24" aria-hidden="true">${it.svg}</svg><span>${esc(it.label)}</span></span>
@@ -479,7 +480,7 @@ function renderTodayList(items){
 }
 
 /* ---------- dashboard ---------- */
-function allCards(){ return Object.values(MODS).flatMap(m=>db[m.cardsKey]||[]); }
+function allCards(){ return Object.values(MODS).filter(m=>VISIBLE_MODS(m.key)).flatMap(m=>db[m.cardsKey]||[]); }
 function renderDashboard(){
   const cs = allCards();
   const items=getTodayItems();
@@ -509,11 +510,6 @@ function renderDashboard(){
       <div class="stat"><div class="n">${avgH<48?avgH+'h':Math.round(avgH/24)+'d'}</div><div class="l">Avg. time to close</div></div>
       <div class="stat"><div class="n">${cs.length}</div><div class="l">Total cards raised</div></div>
     </div>`;
-
-  const lifeCs=db.cards; const activeByCat = CATS.map(cat=>[cat, lifeCs.filter(c=>c.category===cat && c.status!=='done').length, lifeCs.filter(c=>c.category===cat).length]).filter(x=>x[2]>0);
-  const maxA = Math.max(1,...activeByCat.map(x=>x[1]));
-  $('#byCat').innerHTML = activeByCat.length ? activeByCat.map(([cat,a,t])=>`
-    <div class="bar-row"><div class="lbl"><span>${esc(cat)}</span><span class="mono">${a} open / ${t}</span></div><div class="bar"><i style="width:${a/maxA*100}%;background:var(--blue)"></i></div></div>`).join('') : '<div class="empty">No cards yet.</div>';
 
   const groups = groupShopping('store');
   const sh = db.shopping; const shDone = sh.filter(i=>i.checked).length;
@@ -641,6 +637,7 @@ function openEditor(c){
   $('#avFields')?.classList.toggle('hidden', m.extras!=='av');
   $('#hnFields')?.classList.toggle('hidden', m.extras!=='hn');
   $('#addCatBtn')?.classList.toggle('hidden', !m.customCats);
+  if(typeof xOpen==='function') xOpen(m,c);
   $('#cDelete').classList.toggle('hidden', !c);
   const allowDone = !!(c && c.status==='done');
   const doneOpt=$('#cStatus').querySelector('option[value=done]');
@@ -656,10 +653,11 @@ function saveEditor(e){
   const v = {title:$('#cTitle').value.trim(), desc:$('#cDesc').value.trim(), category:$('#cCat').value, priority:$('#cPri').value, status:$('#cStatus').value, due:$('#cDue').value};
   if(m.extras==='av'){ v.acReg=$('#cReg').value.trim().toUpperCase(); v.ata=$('#cAta').value.trim(); v.mel=!!$('#cMel').checked; }
   if(m.extras==='hn'){ v.kcal=$('#cKcal').value; v.protein=$('#cProt').value; v.amount=$('#cAmt').value.trim(); }
+  if(typeof xCollect==='function') xCollect(m,v);
   if(!v.title) return;
   if(editing){
     const c=editing, changes=[];
-    const labels={title:'Title',desc:'Description',category:'Category',priority:'Priority',status:'Status',due:'Due date',acReg:'Registration',ata:'ATA',mel:'MEL',kcal:'kcal',protein:'Protein',amount:'Amount'};
+    const labels={vehId:'Vehicle',odo:'Odometer km',eur:'Amount €',title:'Title',desc:'Description',category:'Category',priority:'Priority',status:'Status',due:'Due date',acReg:'Registration',ata:'ATA',mel:'MEL',kcal:'kcal',protein:'Protein',amount:'Amount'};
     const show=(k,x)=> k==='priority'?priOf(x).l : k==='status'?statOf(x).l : k==='mel'?(x?'Yes':'No') : (x||'—');
     for(const k of Object.keys(v)) if(c[k]!==v[k]){ changes.push(k==='desc'?'Description edited':`${labels[k]||k}: ${show(k,c[k])} → ${show(k,v[k])}`); c[k]=v[k]; }
     if(changes.length){ logCard(c,'Card amended',changes.join('; ')); save(); toast(`${c.id} updated`); }
@@ -870,9 +868,9 @@ function init(){
   $('#homeLink').addEventListener('click',e=>{ e.preventDefault(); showTab('home'); });
   ['#fSearch','#fCat','#fStatus','#fPri','#fSort'].forEach(s=>$(s).addEventListener('input',()=>{ if(s!=='#fSort') ui.onlyOverdue=false; renderCards(); }));
   $('#newCardBtn').onclick=()=>openEditor(null);
-  $('#cardForm').addEventListener('submit',saveEditor);
-  $('#cDelete').onclick=deleteEditing;
-  $('#signForm').addEventListener('submit',doSign);
+  $('#cardForm').addEventListener('submit',e=>saveEditor(e));
+  $('#cDelete').onclick=()=>deleteEditing();
+  $('#signForm').addEventListener('submit',e=>doSign(e));
   $$('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
   $$('dialog').forEach(d=>d.addEventListener('click',e=>{ if(e.target===d) d.close(); }));
   $('#shopForm').addEventListener('submit',addShop);
@@ -885,8 +883,8 @@ function init(){
     if(a==='export') exportJSON();
     else if(a==='import') $('#importFile').click();
     else if(a==='signer'){ const s=prompt('Default name/initials for sign-off and log entries:', db.signer||''); if(s!==null){ db.signer=s.trim(); save(); toast('Signer saved'); } }
-    else if(a==='reset'){ if(confirm('Replace ALL data with the sample data?')){ db=sampleData(); ui.selectedId=null; ui.mod='life'; save(); render(); toast('Reset to sample data'); } }
-    else if(a==='wipe'){ if(confirm('Delete ALL cards and shopping items? Export a backup first if needed.')){ db={version:1,nextNum:1,cards:[],shopping:[],signer:db.signer||'',group:ui.group,currentId:null,currentMod:'life',avCards:[],avNextNum:1,hnCards:[],hnNextNum:1,hnCustomCats:[]}; ui.selectedId=null; ui.mod='life'; save(); render(); toast('All data cleared'); } }
+    else if(a==='reset'){ if(confirm('Replace ALL data with the sample data?')){ db=sampleData(); ui.selectedId=null; ui.mod='av'; save(); render(); toast('Reset to sample data'); } }
+    else if(a==='wipe'){ if(confirm('Delete ALL cards and shopping items? Export a backup first if needed.')){ db={version:1,nextNum:1,cards:[],shopping:[],signer:db.signer||'',group:ui.group,currentId:null,currentMod:'av',avCards:[],avNextNum:1,hnCards:[],hnNextNum:1,hnCustomCats:[],seeded:{vehicles:true,aircraft:true}}; ensureCollections(); ui.selectedId=null; ui.mod='av'; save(); render(); toast('All data cleared'); } }
   });
   $('#importFile').onchange=e=>{ const f=e.target.files[0]; if(f) importJSON(f); e.target.value=''; };
   tick(); setInterval(tick, 30000);
