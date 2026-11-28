@@ -53,26 +53,30 @@
   <!-- DASHBOARD / TODAY -->
   <section id="tab-dashboard" class="view">
     <div class="section-head"><h2>Today</h2><span class="muted" id="dashDate"></span></div>
-    <div class="kpis" id="kpis"></div>
-    <div class="grid2">
-      <div class="panel">
-        <div class="panel-head"><h3>Due in next 7 days</h3><span class="muted small">incl. overdue</span></div>
-        <div id="upcoming"></div>
+    <div class="kpis static" id="kpis"></div>
+    <div class="panel today-panel">
+      <div class="panel-head">
+        <h3>Today · all modules</h3>
+        <div class="seg seg-sm" id="todayGroupSeg" role="group" aria-label="Group today list">
+          <button type="button" data-g="source" class="active">By source</button>
+          <button type="button" data-g="type">By type</button>
+        </div>
       </div>
-      <div class="panel">
-        <div class="panel-head"><h3>Completion stats</h3></div>
-        <div id="stats"></div>
-      </div>
+      <div id="todayList"></div>
     </div>
     <div class="grid2">
       <div class="panel">
-        <div class="panel-head"><h3>Open by category</h3></div>
-        <div id="byCat"></div>
+        <div class="panel-head"><h3>Completion stats</h3></div>
+        <div id="stats"></div>
       </div>
       <div class="panel">
         <div class="panel-head"><h3>Shopping progress</h3></div>
         <div id="shopProg"></div>
       </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h3>Open by category · Defect Cards</h3></div>
+      <div id="byCat"></div>
     </div>
   </section>
 

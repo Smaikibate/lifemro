@@ -416,3 +416,31 @@ dialog.sign-dlg::backdrop{background:var(--bg)}
 .seg button.tone-routine.active{background:var(--blue);border-color:var(--blue)}
 .seg button.tone-deferred.active{background:#64748b;border-color:#64748b}
 .seg-add{border-style:dashed!important;color:var(--blue)!important}
+
+/* Today aggregator */
+.kpis.static .kpi{cursor:default}
+.kpis.static .kpi:hover{transform:none}
+.kpi.today::before{background:var(--blue)}
+.today-panel{margin-bottom:16px}
+.seg-sm button{min-height:40px;font-size:13px;padding:0 12px}
+.tgroup{margin-bottom:12px}
+.tgroup-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 4px;list-style:none;cursor:default}
+.tgroup.t-over .tgroup-head{color:var(--red)}
+details.soon>summary{cursor:pointer;min-height:44px}
+details.soon>summary::-webkit-details-marker{display:none}
+details.soon>summary::before{content:"▸";margin-right:6px;transition:transform .15s}
+details.soon[open]>summary::before{transform:rotate(90deg)}
+.today-row{flex-wrap:wrap}
+.today-row.is-over{background:var(--red-soft);box-shadow:inset 4px 0 0 var(--red)}
+.today-row .t{flex:1 1 140px}
+.src-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--soft);color:var(--text-2)}
+.src-badge svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.src-life{background:var(--blue-soft);color:var(--blue)}
+.src-av{background:#eef4ff;color:#1d4ed8}
+.src-hn{background:#fde8ef;color:#be123c}
+@media (prefers-color-scheme:dark){.src-av{background:#152a4d;color:#93c5fd}.src-hn{background:#3a1520;color:#fb7185}}
+details.soon>summary{justify-content:flex-start}
+details.soon>summary .mono{margin-left:auto}
+.today-panel .panel-head{flex-wrap:wrap;gap:10px}
+.today-row .btn-go{margin-left:auto}
+@media (max-width:600px){.today-row .t{flex-basis:100%;order:5;white-space:normal}.kpis.static{grid-template-columns:repeat(2,1fr)}}

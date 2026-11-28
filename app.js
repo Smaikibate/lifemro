@@ -195,8 +195,11 @@ function showTab(name){
   if(!TABS.includes(name)) name='home';
   if(TAB_MOD[name]){
     const next=TAB_MOD[name];
-    if(ui.mod!==next){ ui.mod=next; ui.selectedId=null; resetFilters(); refreshModControls(); }
-    else ui.mod=next;
+    if(document.body.dataset.mod!==next){
+      const keep=ui.selectedId;
+      ui.mod=next; resetFilters(); refreshModControls();
+      ui.selectedId = (keep && modOfCard(keep)===next) ? keep : null;
+    } else ui.mod=next;
   }
   $$('.view').forEach(v=>{
     if(v.id==='tab-cards') v.classList.toggle('active', isWorkTab(name));
@@ -402,37 +405,94 @@ function renderHome(){
 }
 
 /* ---------- dashboard ---------- */
+/* ---------- Today aggregator: modules contribute via registerToday() ---------- */
+const TODAY_PROVIDERS=[];
+function registerToday(fn){ TODAY_PROVIDERS.push(fn); }
+const SRC = {
+  life:{label:'Defect Cards', cls:'src-life', svg:'<path d="M6 4.5h9.5L19.5 9v10.5A2 2 0 0 1 17.5 21.5h-11A2 2 0 0 1 4.5 19.5v-13A2 2 0 0 1 6 4.5z"/><path d="M15.5 4.5V9h4.5"/>'},
+  av:{label:'Aviation', cls:'src-av', svg:'<path d="M12 3l2.2 6.2L21 12l-6.8 2.8L12 21l-2.2-6.2L3 12l6.8-2.8z"/>'},
+  hn:{label:'Health', cls:'src-hn', svg:'<path d="M12 20s-7-4.4-7-9.2C5 8 6.8 6.5 8.6 6.5c1.2 0 2.2.6 3.4 2 1.2-1.4 2.2-2 3.4-2 1.8 0 3.6 1.5 3.6 4.3C19 15.6 12 20 12 20z"/>'},
+};
+/* Item: {mod, label, sub, cls, svg, id, title, due, level:'overdue'|'today'|'current'|'soon', pri, priMod, open(), go()} */
+function cardProvider(m){
+  return ()=>{
+    const out=[];
+    for(const c of (db[m.cardsKey]||[])){
+      if(c.status==='done') continue;
+      const d=c.due?daysUntil(c.due):null;
+      const isCur=db.currentId===c.id;
+      let level=null;
+      if(d!==null && d<0) level='overdue'; else if(d===0) level='today'; else if(isCur) level='current'; else if(d!==null && d<=7) level='soon';
+      if(!level) continue;
+      const src=SRC[m.key];
+      const extra = m.key==='av' ? (c.acReg||'') : m.key==='life' ? c.category : c.category;
+      out.push({key:c.id, mod:m.key, label:src.label+(extra?' · '+extra:''), cls:src.cls, svg:src.svg,
+        id:c.id, title:c.title, due:c.due, level, pri:c.priority, mel:c.mel, goable:true, cardId:c.id});
+    }
+    return out;
+  };
+}
+Object.values(MODS).forEach(m=>registerToday(cardProvider(m)));
+function getTodayItems(){
+  const items=[];
+  for(const fn of TODAY_PROVIDERS){ try{ items.push(...(fn()||[])); }catch(e){ console.warn('today provider failed',e); } }
+  const ord={overdue:0,today:1,current:2,soon:3};
+  return items.sort((a,b)=>ord[a.level]-ord[b.level] || (a.due||'9999').localeCompare(b.due||'9999') || priOf(a.pri,a.mod).w-priOf(b.pri,b.mod).w);
+}
+function openTodayItem(it){
+  if(it.cardId){ ui.mod=it.mod; ui.selectedId=it.cardId; showTab(MODS[it.mod].tab); }
+  else if(it.open) it.open();
+}
+function todayRow(it){
+  const d=it.due?daysUntil(it.due):null;
+  const when = it.level==='overdue' ? `${-d}d late` : it.level==='today' ? 'Today' : it.level==='current' ? 'In progress' : (d!==null?`in ${d}d`:'');
+  const cur=it.cardId && db.currentId===it.cardId;
+  return `<div class="up-row today-row ${it.level==='overdue'?'is-over':''}" data-key="${esc(it.key)}" data-mod="${it.mod}">
+    <span class="src-badge ${it.cls}"><svg viewBox="0 0 24 24" aria-hidden="true">${it.svg}</svg><span>${esc(it.label)}</span></span>
+    <span class="mono small">${esc(it.id||'')}</span>
+    <span class="t">${esc(it.title)}</span>
+    ${it.pri?`<span class="badge p-${it.pri}">${esc(priOf(it.pri,it.mod).l)}</span>`:''}
+    ${it.mel?'<span class="badge p-deferred">MEL</span>':''}
+    <span class="badge ${it.level==='overdue'?'over-b':it.level==='today'?'s-prog':'cat-b'}">${when}</span>
+    ${it.goable && !cur?`<button type="button" class="btn-go" data-go="${esc(it.key)}">GO</button>`:''}
+  </div>`;
+}
+function renderTodayList(items){
+  const mode=db.todayGroup==='type'?'type':'source';
+  $$('#todayGroupSeg button').forEach(b=>b.classList.toggle('active', b.dataset.g===mode));
+  const now=items.filter(i=>i.level!=='soon'), soon=items.filter(i=>i.level==='soon');
+  const sec=(title,list,cls='')=>`<div class="tgroup ${cls}"><div class="tgroup-head">${title}<span class="mono">${list.length}</span></div>${list.map(todayRow).join('')}</div>`;
+  let html='';
+  if(!now.length) html+='<div class="empty">Nothing due or overdue today. All systems serviceable.</div>';
+  else if(mode==='source'){
+    const order=[...new Set(now.map(i=>i.mod))];
+    html+=order.map(m=>{ const src=SRC[m]||{label:m,cls:'',svg:''}; return sec(`<span class="src-badge ${src.cls}"><svg viewBox="0 0 24 24">${src.svg}</svg><span>${esc(src.label)}</span></span>`, now.filter(i=>i.mod===m)); }).join('');
+  } else {
+    const T=[['overdue','Overdue','t-over'],['today','Due today',''],['current','Current job','']];
+    html+=T.map(([k,l,c])=>{ const list=now.filter(i=>i.level===k); return list.length?sec(l,list,c):''; }).join('');
+  }
+  if(soon.length) html+=`<details class="tgroup soon"><summary class="tgroup-head">Due soon · next 7 days<span class="mono">${soon.length}</span></summary>${soon.map(todayRow).join('')}</details>`;
+  const box=$('#todayList'); box.innerHTML=html;
+  const find=el=>items.find(i=>i.key===el.dataset.key && i.mod===el.dataset.mod);
+  $$('#todayList .today-row').forEach(r=>r.onclick=()=>{ const it=find(r); if(it) openTodayItem(it); });
+  $$('#todayList .btn-go').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const it=find(b.closest('.today-row')); if(it){ startJob(it.cardId); } });
+}
+
+/* ---------- dashboard ---------- */
+function allCards(){ return Object.values(MODS).flatMap(m=>db[m.cardsKey]||[]); }
 function renderDashboard(){
-  const cs = db.cards;
-  const open = cs.filter(c=>c.status==='open').length;
+  const cs = allCards();
+  const items=getTodayItems();
+  const open = cs.filter(c=>c.status!=='done').length;
   const prog = cs.filter(c=>c.status==='prog').length;
-  const over = cs.filter(isOverdue).length;
+  const over = items.filter(i=>i.level==='overdue').length;
+  const dueToday = items.filter(i=>i.level==='today').length;
   const done = cs.filter(c=>c.status==='done').length;
-  const aog = cs.filter(c=>c.status!=='done' && c.priority==='aog').length;
   $('#dashDate').textContent = new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   $('#kpis').innerHTML = [
-    ['open',open,'Open','open'],['prog',prog,'In progress','prog'],['over',over,'Overdue','overdue'],['aog',aog,'AOG / Critical','aog'],['done',done,'Closed','done']
-  ].map(([cls,n,l,f])=>`<div class="kpi ${cls}" data-f="${f}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
-  $$('#kpis .kpi').forEach(k=>k.onclick=()=>{
-    const f=k.dataset.f; resetFilters(); ui.selectedId=null;
-    if(f==='overdue'){ $('#fStatus').value='active'; $('#fSort').value='due'; ui.onlyOverdue=true; }
-    else if(f==='aog'){ $('#fPri').value='aog'; $('#fStatus').value='active'; }
-    else $('#fStatus').value=f;
-    showTab('cards');
-  });
-
-  const up = cs.filter(c=>c.status!=='done' && c.due && daysUntil(c.due)<=7)
-               .sort((a,b)=>a.due.localeCompare(b.due) || priOf(a.priority).w-priOf(b.priority).w);
-  $('#upcoming').innerHTML = up.length ? up.map(c=>`
-    <div class="up-row" data-id="${c.id}">
-      <span class="mono small">${c.id}</span>
-      <span class="t">${esc(c.title)}</span>
-      ${priBadge(c.priority)}
-      <span class="badge ${isOverdue(c)?'over-b':'cat-b'}">${daysUntil(c.due)<0?(-daysUntil(c.due))+'d late':daysUntil(c.due)===0?'Today':daysUntil(c.due)+'d'}</span>
-      <button type="button" class="btn-go" data-go="${c.id}">GO</button>
-    </div>`).join('') : '<div class="empty">Nothing due in the next 7 days. All systems serviceable.</div>';
-  $$('#upcoming .up-row').forEach(r=>r.onclick=()=>selectCard(r.dataset.id));
-  $$('#upcoming .btn-go').forEach(b=>b.onclick=e=>{ e.stopPropagation(); startJob(b.dataset.go); });
+    ['over',over,'Overdue'],['today',dueToday,'Due today'],['prog',prog,'In progress'],['open',open,'Open · all modules'],['done',done,'Closed']
+  ].map(([cls,n,l])=>`<div class="kpi ${cls}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  renderTodayList(items);
 
   const total = cs.length || 1;
   const pct = Math.round(done/total*100);
@@ -450,7 +510,7 @@ function renderDashboard(){
       <div class="stat"><div class="n">${cs.length}</div><div class="l">Total cards raised</div></div>
     </div>`;
 
-  const activeByCat = CATS.map(cat=>[cat, cs.filter(c=>c.category===cat && c.status!=='done').length, cs.filter(c=>c.category===cat).length]).filter(x=>x[2]>0);
+  const lifeCs=db.cards; const activeByCat = CATS.map(cat=>[cat, lifeCs.filter(c=>c.category===cat && c.status!=='done').length, lifeCs.filter(c=>c.category===cat).length]).filter(x=>x[2]>0);
   const maxA = Math.max(1,...activeByCat.map(x=>x[1]));
   $('#byCat').innerHTML = activeByCat.length ? activeByCat.map(([cat,a,t])=>`
     <div class="bar-row"><div class="lbl"><span>${esc(cat)}</span><span class="mono">${a} open / ${t}</span></div><div class="bar"><i style="width:${a/maxA*100}%;background:var(--blue)"></i></div></div>`).join('') : '<div class="empty">No cards yet.</div>';
@@ -806,6 +866,7 @@ function init(){
   bindSeg('#segCStatus','#cStatus',()=>{});
   bindSeg('#segCCat','#cCat',()=>{});
   $('#addCatBtn')?.addEventListener('click', addCustomCat);
+  $$('#todayGroupSeg button').forEach(b=>b.onclick=()=>{ db.todayGroup=b.dataset.g; save(); renderDashboard(); });
   $('#homeLink').addEventListener('click',e=>{ e.preventDefault(); showTab('home'); });
   ['#fSearch','#fCat','#fStatus','#fPri','#fSort'].forEach(s=>$(s).addEventListener('input',()=>{ if(s!=='#fSort') ui.onlyOverdue=false; renderCards(); }));
   $('#newCardBtn').onclick=()=>openEditor(null);
