@@ -4,46 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>LifeMRO — Personal Maintenance System</title>
-<meta name="theme-color" content="#0b1f3a">
+<meta name="theme-color" content="#0b1b33" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#070b14" media="(prefers-color-scheme: dark)">
 <meta name="description" content="LifeMRO: defect cards, shopping list and dashboard for everyday life, MRO style.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div class="appbar">
 <header class="topbar">
-  <div class="brand">
-    <div class="logo">L</div>
+  <a class="brand" href="#home" id="homeLink">
+    <div class="logo" aria-hidden="true">L</div>
     <div>
       <div class="brand-name">LifeMRO</div>
       <div class="brand-sub">Personal Maintenance &amp; Logistics</div>
     </div>
-  </div>
+  </a>
   <div class="top-actions">
     <span class="clock mono" id="clock"></span>
-    <button class="btn ghost small" id="menuBtn" aria-label="Menu">☰</button>
+    <button class="btn ghost icon-only" id="menuBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false">
+      <span class="menu-icon" aria-hidden="true"></span>
+    </button>
   </div>
-  <div class="menu hidden" id="menu">
-    <button data-act="export">⬇ Export JSON backup</button>
-    <button data-act="import">⬆ Import JSON backup</button>
-    <button data-act="signer">✎ Set default signer</button>
-    <button data-act="reset" class="danger">⟲ Reset to sample data</button>
-    <button data-act="wipe" class="danger">✕ Clear all data</button>
+  <div class="menu hidden" id="menu" role="menu">
+    <button type="button" data-act="export" role="menuitem">⬇ Export JSON backup</button>
+    <button type="button" data-act="import" role="menuitem">⬆ Import JSON backup</button>
+    <button type="button" data-act="signer" role="menuitem">✎ Set default signer</button>
+    <button type="button" data-act="reset" class="danger" role="menuitem">⟲ Reset to sample data</button>
+    <button type="button" data-act="wipe" class="danger" role="menuitem">✕ Clear all data</button>
   </div>
   <input type="file" id="importFile" accept="application/json,.json" hidden>
 </header>
-
-<nav class="tabs" role="tablist">
-  <button class="tab active" data-tab="dashboard"><i>▣</i> Dashboard</button>
-  <button class="tab" data-tab="cards"><i>⚑</i> Defect Cards <span class="pill" id="tabCount"></span></button>
-  <button class="tab" data-tab="shopping"><i>🛒</i> Shopping <span class="pill" id="tabShop"></span></button>
-</nav>
+<div id="continueBar" class="continue-bar hidden"></div>
+</div>
 
 <main>
-  <!-- DASHBOARD -->
-  <section id="tab-dashboard" class="view active">
-    <div class="section-head"><h2>Fleet Status — Life</h2><span class="muted" id="dashDate"></span></div>
+  <!-- HOME / MODULES -->
+  <section id="tab-home" class="view active">
+    <div class="section-head"><h2>Select module</h2><span class="muted" id="homeDate"></span></div>
+    <div class="modules" id="modules"></div>
+  </section>
+
+  <!-- DASHBOARD / TODAY -->
+  <section id="tab-dashboard" class="view">
+    <div class="section-head"><h2>Today</h2><span class="muted" id="dashDate"></span></div>
     <div class="kpis" id="kpis"></div>
     <div class="grid2">
       <div class="panel">
@@ -71,32 +78,83 @@
   <section id="tab-cards" class="view">
     <div class="section-head">
       <h2>Defect Cards</h2>
-      <button class="btn primary" id="newCardBtn">＋ Raise Defect Card</button>
+      <button class="btn primary lg" id="newCardBtn"><span class="btn-ico" aria-hidden="true">＋</span> Raise Defect Card</button>
     </div>
-    <div class="filters">
-      <input type="search" id="fSearch" placeholder="Search ID, title, description…">
-      <select id="fCat"><option value="">All categories</option></select>
-      <select id="fStatus"><option value="">All statuses</option><option value="active">Not done</option></select>
-      <select id="fPri"><option value="">All priorities</option></select>
-      <select id="fSort">
-        <option value="due">Sort: Due date</option>
-        <option value="priority">Sort: Priority</option>
-        <option value="created">Sort: Newest</option>
-        <option value="updated">Sort: Last updated</option>
-        <option value="id">Sort: Card ID</option>
-      </select>
+    <div class="cards-split" id="cardsSplit">
+      <div class="cards-list-pane">
+        <div class="filters">
+          <label class="search-wrap">
+            <span class="search-ico" aria-hidden="true">⌕</span>
+            <input type="search" id="fSearch" placeholder="Search ID, title, description…" enterkeyhint="search">
+          </label>
+
+          <div class="filter-block">
+            <div class="filter-label">Status</div>
+            <div class="seg" id="segStatus" role="group" aria-label="Filter by status">
+              <button type="button" data-val="" class="active">All</button>
+              <button type="button" data-val="active">Not done</button>
+              <button type="button" data-val="open">Open</button>
+              <button type="button" data-val="prog">In Progress</button>
+              <button type="button" data-val="done">Done</button>
+            </div>
+            <select id="fStatus" class="sr-only" tabindex="-1" aria-hidden="true">
+              <option value="">All statuses</option>
+              <option value="active">Not done</option>
+            </select>
+          </div>
+
+          <div class="filter-block">
+            <div class="filter-label">Priority</div>
+            <div class="seg" id="segPri" role="group" aria-label="Filter by priority">
+              <button type="button" data-val="" class="active">All</button>
+              <button type="button" data-val="aog" class="tone-aog">AOG / Critical</button>
+              <button type="button" data-val="high" class="tone-high">High</button>
+              <button type="button" data-val="med" class="tone-med">Medium</button>
+              <button type="button" data-val="low" class="tone-low">Low</button>
+            </div>
+            <select id="fPri" class="sr-only" tabindex="-1" aria-hidden="true"><option value="">All priorities</option></select>
+          </div>
+
+          <div class="filter-block">
+            <div class="filter-label">Category</div>
+            <div class="seg" id="segCat" role="group" aria-label="Filter by category">
+              <button type="button" data-val="" class="active">All</button>
+            </div>
+            <select id="fCat" class="sr-only" tabindex="-1" aria-hidden="true"><option value="">All categories</option></select>
+          </div>
+
+          <div class="filter-block">
+            <div class="filter-label">Sort</div>
+            <div class="seg" id="segSort" role="group" aria-label="Sort cards">
+              <button type="button" data-val="due" class="active">Due date</button>
+              <button type="button" data-val="priority">Priority</button>
+              <button type="button" data-val="created">Newest</button>
+              <button type="button" data-val="updated">Last updated</button>
+              <button type="button" data-val="id">Card ID</button>
+            </div>
+            <select id="fSort" class="sr-only" tabindex="-1" aria-hidden="true">
+              <option value="due" selected>Sort: Due date</option>
+              <option value="priority">Sort: Priority</option>
+              <option value="created">Sort: Newest</option>
+              <option value="updated">Sort: Last updated</option>
+              <option value="id">Sort: Card ID</option>
+            </select>
+          </div>
+        </div>
+        <div class="result-line muted small" id="resultLine"></div>
+        <div class="work-list" id="cardList"></div>
+      </div>
+      <aside class="cards-detail-pane" id="cardDetail" aria-live="polite"></aside>
     </div>
-    <div class="result-line muted small" id="resultLine"></div>
-    <div class="cards" id="cardList"></div>
   </section>
 
   <!-- SHOPPING -->
   <section id="tab-shopping" class="view">
     <div class="section-head">
       <h2>Shopping List</h2>
-      <div class="seg" id="groupSeg">
-        <button data-g="store" class="active">By store</button>
-        <button data-g="category">By category</button>
+      <div class="seg seg-lg" id="groupSeg">
+        <button type="button" data-g="store" class="active">By store</button>
+        <button type="button" data-g="category">By category</button>
       </div>
     </div>
     <form class="shop-add panel" id="shopForm" autocomplete="off">
@@ -104,54 +162,83 @@
       <input id="sQty" placeholder="Qty" value="1">
       <input id="sStore" placeholder="Store" list="storeList">
       <select id="sCat"></select>
-      <button class="btn primary" type="submit">＋ Add</button>
+      <button class="btn primary lg" type="submit"><span class="btn-ico" aria-hidden="true">＋</span> Add</button>
       <datalist id="storeList"></datalist>
     </form>
     <div class="shop-toolbar">
-      <span class="muted small" id="shopSummary"></span>
-      <button class="btn ghost small" id="clearChecked">Clear checked items</button>
+      <span class="muted" id="shopSummary"></span>
+      <button class="btn ghost" id="clearChecked">Clear checked items</button>
     </div>
     <div id="shopGroups"></div>
   </section>
 </main>
 
+<nav class="actionbar" id="actionBar" aria-label="Actions"></nav>
+
 <!-- Card editor modal -->
 <dialog id="cardDlg">
   <form method="dialog" id="cardForm" class="dlg">
-    <div class="dlg-head"><span class="mono" id="dlgId">NEW</span><h3 id="dlgTitle">Raise Defect Card</h3><button type="button" class="x" data-close>✕</button></div>
+    <div class="dlg-head"><span class="mono" id="dlgId">NEW</span><h3 id="dlgTitle">Raise Defect Card</h3><button type="button" class="x" data-close aria-label="Close">✕</button></div>
     <label>Title<input id="cTitle" required maxlength="120"></label>
     <label>Description / defect details<textarea id="cDesc" rows="3"></textarea></label>
-    <div class="row3">
-      <label>Category<select id="cCat"></select></label>
-      <label>Priority<select id="cPri"></select></label>
-      <label>Status<select id="cStatus"></select></label>
+    <div class="field-block">
+      <span class="filter-label">Category</span>
+      <div class="seg" id="segCCat" role="group" aria-label="Category"></div>
+      <select id="cCat" class="sr-only" tabindex="-1" aria-hidden="true"></select>
+    </div>
+    <div class="field-block">
+      <span class="filter-label">Priority</span>
+      <div class="seg" id="segCPri" role="group" aria-label="Priority"></div>
+      <select id="cPri" class="sr-only" tabindex="-1" aria-hidden="true"></select>
+    </div>
+    <div class="field-block">
+      <span class="filter-label">Status</span>
+      <div class="seg" id="segCStatus" role="group" aria-label="Status"></div>
+      <select id="cStatus" class="sr-only" tabindex="-1" aria-hidden="true"></select>
     </div>
     <label>Due date<input type="date" id="cDue"></label>
     <div class="dlg-foot">
       <button type="button" class="btn danger ghost" id="cDelete">Delete</button>
       <span class="spacer"></span>
       <button type="button" class="btn ghost" data-close>Cancel</button>
-      <button type="submit" class="btn primary">Save</button>
+      <button type="submit" class="btn primary lg">Save</button>
     </div>
   </form>
 </dialog>
 
-<!-- Sign-off modal -->
-<dialog id="signDlg">
-  <form method="dialog" id="signForm" class="dlg">
-    <div class="dlg-head"><span class="mono" id="signId"></span><h3>Sign-off / Close Card</h3><button type="button" class="x" data-close>✕</button></div>
-    <p class="muted small">Certify that the work on this card is complete. Your name/initials and the current date &amp; time will be stamped on the card.</p>
-    <label>Name or initials<input id="signName" required maxlength="40" placeholder="e.g. J.D."></label>
-    <label>Closing remark (optional)<textarea id="signNote" rows="2" placeholder="Action taken…"></textarea></label>
-    <label class="check"><input type="checkbox" id="signCertify" required> I certify the item is complete and serviceable.</label>
-    <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn ok" type="submit">✔ Sign &amp; Close</button></div>
+<!-- Sign-off: full-screen signature pad -->
+<dialog id="signDlg" class="sign-dlg">
+  <form method="dialog" id="signForm" class="sign-screen">
+    <div class="sign-head">
+      <button type="button" class="btn ghost" data-close>Back</button>
+      <div class="sign-head-mid">
+        <span class="mono" id="signId"></span>
+        <h3>Sign-off</h3>
+      </div>
+      <span class="sign-head-spacer"></span>
+    </div>
+    <p class="sign-card-title" id="signCardTitle"></p>
+    <div class="sign-fields">
+      <label>What is wrong<input id="signWhat" required maxlength="200" placeholder="Complaint / defect"></label>
+      <label>Why<input id="signWhy" required maxlength="200" placeholder="Cause / reason"></label>
+      <label>What I did<textarea id="signDid" required maxlength="500" rows="2" placeholder="Correction / action taken"></textarea></label>
+      <label>Name or initials<input id="signName" required maxlength="40" placeholder="e.g. J.D."></label>
+    </div>
+    <div class="pad-wrap">
+      <div class="pad-toolbar">
+        <span>Signature</span>
+        <button type="button" class="pad-clear" id="signClear">Clear</button>
+      </div>
+      <canvas id="signPad" aria-label="Signature pad"></canvas>
+    </div>
+    <button class="btn ok lg accept-btn" type="submit">Accept</button>
   </form>
 </dialog>
 
-<!-- Detail / history modal -->
+<!-- Detail / history modal (phone fallback / log) -->
 <dialog id="histDlg">
   <div class="dlg">
-    <div class="dlg-head"><span class="mono" id="histId"></span><h3 id="histTitle"></h3><button type="button" class="x" data-close>✕</button></div>
+    <div class="dlg-head"><span class="mono" id="histId"></span><h3 id="histTitle"></h3><button type="button" class="x" data-close aria-label="Close">✕</button></div>
     <div id="histBody"></div>
   </div>
 </dialog>
