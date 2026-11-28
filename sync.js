@@ -242,7 +242,7 @@ function accountDialog(){
   if(!d.open) d.showModal();
 }
 document.getElementById('acctBtn').addEventListener('click',accountDialog);
-window.GAMSync={sync,track,status:()=>S.state,meta,signIn,signUp,logout,CLOUD,token:()=>authValid(),user:()=>(authGet()||{}).user||null};
+window.GAMSync={sync,track,status:()=>S.state,meta,signIn,signUp,logout,CLOUD};
 document.addEventListener('DOMContentLoaded',()=>{ setStatus(authGet()?'sync':'off'); if(authGet()) start(false); });
 if(document.readyState!=='loading'){ setStatus(authGet()?'sync':'off'); if(authGet()) start(false); }
 })();

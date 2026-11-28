@@ -628,7 +628,8 @@ EXTPAGES['av:home']=host=>{
     <div class="panel"><div class="panel-head"><h3>Time tracked</h3><button class="btn ghost" data-x="goto" data-sub="time">Details</button></div>
       <div class="stat-grid"><div class="stat"><div class="n">${fmtDur(t.sum)}</div><div class="l">Today</div></div><div class="stat"><div class="n">${fmtDur(w.sum)}</div><div class="l">This week</div></div><div class="stat"><div class="n">${fmtDur(mo.sum)}</div><div class="l">This month</div></div></div></div>
     <div class="grid2 av-links"><button class="mod av" data-x="goto" data-sub="cards"><span class="mod-ico">${ico('life','')}</span><span><span class="mod-name">Defects</span><span class="mod-meta">${db.avCards.filter(c=>c.status!=='done').length} open</span></span></button>
-      <button class="mod av" data-x="goto" data-sub="parts"><span class="mod-ico">${ico('shop','')}</span><span><span class="mod-name">Parts to order</span><span class="mod-meta">${db.avParts.filter(p=>p.status!=='Received').length} open</span></span></button></div>`;
+      <button class="mod av" data-x="goto" data-sub="parts"><span class="mod-ico">${ico('shop','')}</span><span><span class="mod-name">Parts to order</span><span class="mod-meta">${db.avParts.filter(p=>p.status!=='Received').length} open</span></span></button></div>
+    <a class="mod av team-link" href="https://smaikibate.github.io/gam-team/" target="_blank" rel="noopener"><span class="mod-ico">${ico('av','')}</span><span><span class="mod-name">Team app</span><span class="mod-meta">Global Aerospace Maintenance · shared with mechanics</span></span></a>`;
 };
 XACT['av-start']=()=>avStart($('#avSAc').value,'',$('#avSNote').value.trim());
 XACT['av-stop']=()=>{ avStop(); render(); };
@@ -803,7 +804,7 @@ registerToday(()=>{
 /* ================= backup incl. photos ================= */
 exportJSON=async function(){
   let photos=[]; try{ photos=await photosAll(); }catch(e){}
-  const blob=new Blob([JSON.stringify({notice:'ONLY FOR REFERENCE',app:'Global Aerospace Maintenance',exported:nowISO(),data:db,photos},null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({app:'Global Aerospace Maintenance',exported:nowISO(),data:db,photos},null,2)],{type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`gam-backup-${todayStr()}.json`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000); toast(`Backup exported (${photos.length} photo${photos.length===1?'':'s'})`);
 };
