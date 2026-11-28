@@ -620,3 +620,63 @@ html[data-theme=dark] .tt-clock{color:#c7d2fe}
 dialog.tt-asg-dlg{max-width:560px;width:calc(100vw - 24px)}
 .badge.unassigned{background:var(--soft);color:var(--muted)}
 #ttTitle{display:flex;align-items:center}
+
+/* ===== v9: Defect -> Manuals + persistent "ONLY FOR REFERENCE" notice ===== */
+.ref-banner{background:#c8102e;color:#fff;text-align:center;font-weight:800;font-size:13px;letter-spacing:.14em;line-height:1;padding:7px 10px;padding-top:calc(7px + env(safe-area-inset-top,0px));text-transform:uppercase;box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.ref-banner small{font-weight:700;letter-spacing:.1em;opacity:.92;margin-left:10px;font-size:11px}
+.topbar{padding-top:12px}
+.ref-stamp{position:sticky;top:0;z-index:6;background:#c8102e;color:#fff;text-align:center;font-weight:800;font-size:12px;letter-spacing:.14em;padding:6px 10px;text-transform:uppercase;border-radius:0}
+.ref-stamp small{display:block;font-weight:600;letter-spacing:.02em;text-transform:none;font-size:10.5px;opacity:.92;margin-top:2px}
+dialog>.ref-stamp{border-radius:20px 20px 0 0}
+dialog.sign-dlg>.ref-stamp,dialog.photo-dlg>.ref-stamp{position:absolute;left:0;right:0;top:0;border-radius:0;pointer-events:none;z-index:60}
+dialog.sign-dlg{padding-top:34px;box-sizing:border-box}
+.ref-stamp.in-card{position:static;border-radius:8px;margin:0 0 12px}
+.ref-tag{display:inline-block;background:#c8102e;color:#fff;font-weight:800;font-size:10px;letter-spacing:.08em;padding:2px 7px;border-radius:5px;white-space:nowrap;margin-left:6px;vertical-align:middle}
+.hero-cta{display:flex;align-items:center;gap:14px;width:100%;text-align:left;margin:0 0 18px;padding:16px 18px;min-height:76px;border:0;border-radius:var(--r);background:linear-gradient(135deg,#0b1b33,#16427a);color:#fff;cursor:pointer;box-shadow:0 8px 24px rgba(11,27,51,.28);font:inherit;transition:transform .12s var(--ease),box-shadow .15s}
+.hero-cta:hover{box-shadow:0 10px 28px rgba(11,27,51,.38)}.hero-cta:active{transform:scale(.99)}
+.hero-cta:focus-visible{outline:3px solid var(--gold,#e6b422);outline-offset:3px}
+.hc-ico{width:48px;height:48px;flex:none;border-radius:14px;background:rgba(255,255,255,.14);display:grid;place-items:center}
+.hc-ico svg{width:28px;height:28px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hc-txt{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}.hc-name{font-size:20px;font-weight:800;letter-spacing:-.02em}.hc-sub{font-size:12.5px;opacity:.85;line-height:1.35}
+.hc-go{font-size:30px;opacity:.7;flex:none}
+.man-team .mt-line{display:flex;flex-direction:column;gap:3px;margin-bottom:4px}
+.man-types{margin:14px 0 6px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch}.man-types button{flex:none}
+.man-hint{margin:2px 2px 10px}
+.man-search{display:flex;gap:8px;margin:6px 0 14px;position:sticky;top:0;z-index:5}
+.man-search input{flex:1;min-height:52px;font-size:17px;padding:0 14px;border-radius:14px;border:2px solid var(--line-strong,#cbd5e1);background:var(--panel);color:var(--text)}
+.man-search input:focus{outline:3px solid var(--blue);border-color:var(--blue)}
+.man-list{display:flex;flex-direction:column;gap:8px}
+.man-ref,.man-ata{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:12px;padding:12px 14px;cursor:pointer;font:inherit;min-height:48px}
+.man-ref:hover,.man-ata:hover{border-color:var(--blue);background:var(--soft)}
+.man-ata{display:flex;align-items:center;gap:10px}.ma-t{display:flex;flex-direction:column;flex:1;min-width:0}
+.mr-desc{font-size:15px}.mr-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.mr-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.rchip{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12.5px}.rchip b{color:var(--blue)}
+.rchip button{border:0;background:none;font-size:16px;line-height:1;padding:0 2px;cursor:pointer;color:inherit}
+.mr-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+.man-ch{border:1px solid var(--line);border-radius:12px;margin:6px 0;background:var(--panel)}
+.man-ch summary{cursor:pointer;padding:12px 14px;min-height:46px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.man-ch-body{padding:6px 10px 10px;display:flex;flex-direction:column;gap:6px}
+.man-route{display:flex;flex-direction:column;gap:6px}.mrow{display:flex;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.mrow>b{min-width:58px;color:var(--blue)}.mrow.dim{opacity:.62}
+.mr-detail-desc{font-size:18px;font-weight:700;margin:6px 0}.mr-notes{white-space:pre-wrap;background:var(--soft);padding:10px 12px;border-radius:10px}
+.mr-photos{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.mr-img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;cursor:pointer}
+.mf-refs{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:10px 0}
+.mj-err{color:#c8102e;min-height:18px;font-weight:600}
+dialog.man-dlg{width:min(640px,96vw);max-height:92dvh;overflow:auto}
+.man-sug{border:1px solid #fca5a5;background:rgba(200,16,46,.05);border-radius:12px;padding:10px 12px;margin:6px 0 12px}
+.sg-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.sg-row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+.sg-t{flex:1;min-width:0}.sg-act{display:flex;flex-direction:column;gap:6px;flex:none}.sg-act .btn{min-height:40px;padding:0 12px}.sg-linked{margin:4px 0}
+.man-block .man-ref{margin-top:6px}
+#printSheet{display:none}
+@media (max-width:520px){.mf-refs{grid-template-columns:1fr}.hc-name{font-size:18px}.ref-banner small{display:block;margin:3px 0 0}}
+@media print{
+  body.printing>*:not(#printSheet){display:none!important}
+  body.printing #printSheet{display:block!important;padding:34px 8px 40px;color:#000;background:#fff}
+  #printSheet .ref-print{position:fixed;top:0;left:0;right:0;border-radius:0;font-size:16px;padding:8px}
+  #printSheet .ref-print-foot{position:fixed;bottom:0;left:0;right:0;background:#c8102e;color:#fff;text-align:center;font-weight:800;padding:6px;font-size:12px;letter-spacing:.1em}
+  #printSheet button{display:none!important}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body:not(.printing) .actionbar{display:none}
+  body:not(.printing) .ref-banner{position:fixed;top:0;left:0;right:0}
+  body:not(.printing) main{padding-top:40px}
+}

@@ -19,6 +19,7 @@
 </head>
 <body>
 <div class="appbar">
+<div class="ref-banner" id="refBanner" role="note" aria-label="Only for reference">ONLY FOR REFERENCE<small>САМО ЗА СПРАВКА</small></div>
 <header class="topbar">
   <a class="brand" href="#home" id="homeLink">
     <img class="logo" src="icons/logo.svg" width="44" height="44" alt="" aria-hidden="true">
@@ -51,6 +52,11 @@
   <!-- HOME / MODULES -->
   <section id="tab-home" class="view active">
     <div class="home-hero"><img src="icons/logo.svg" width="72" height="72" alt="Global Aerospace Maintenance logo"><div><h1>Global Aerospace Maintenance</h1><span class="muted" id="homeDate"></span></div></div>
+    <button type="button" class="hero-cta" id="heroManuals" aria-label="Defect to Manuals: find the right ATA chapter and manual references">
+      <span class="hc-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><circle cx="12" cy="10" r="3"/><path d="M14.200 12.200l2.300 2.300"/></svg></span>
+      <span class="hc-txt"><span class="hc-name">Defect → Manuals</span><span class="hc-sub">Дефект → Ръководства · ATA · AMM · IPC · SRM · TSM/FIM · WDM · MEL</span></span>
+      <span class="hc-go" aria-hidden="true">›</span>
+    </button>
     <div class="section-head"><h2>Select module</h2></div>
     <div class="modules" id="modules"></div>
     <div class="pager" id="pager"></div>
@@ -190,6 +196,11 @@
     </div>
     <div id="ttPane"></div>
   </section>
+  <!-- DEFECT -> MANUALS -->
+  <section id="tab-manuals" class="view">
+    <div class="section-head"><h2 id="manTitle">Defect → Manuals <span class="muted small">Дефект → Ръководства</span></h2></div>
+    <div id="manPane"></div>
+  </section>
 </main>
 
 <nav class="actionbar" id="actionBar" aria-label="Actions"></nav>
@@ -286,5 +297,7 @@
 <script src="app.js"></script>
 <script src="ext.js"></script>
 <script src="sync.js"></script>
+<script src="ata-data.js"></script>
+<script src="team.js"></script>
 </body>
 </html>

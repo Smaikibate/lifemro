@@ -803,7 +803,7 @@ registerToday(()=>{
 /* ================= backup incl. photos ================= */
 exportJSON=async function(){
   let photos=[]; try{ photos=await photosAll(); }catch(e){}
-  const blob=new Blob([JSON.stringify({app:'Global Aerospace Maintenance',exported:nowISO(),data:db,photos},null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({notice:'ONLY FOR REFERENCE',app:'Global Aerospace Maintenance',exported:nowISO(),data:db,photos},null,2)],{type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`gam-backup-${todayStr()}.json`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000); toast(`Backup exported (${photos.length} photo${photos.length===1?'':'s'})`);
 };
