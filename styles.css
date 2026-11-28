@@ -559,3 +559,28 @@ dialog.ac-dlg .row2{margin-top:10px}
 .acct-dot{width:9px;height:9px;border-radius:50%;background:#94a3b8}.acct-dot.ok{background:#34d399}.acct-dot.sync{background:#fbbf24;animation:pulse 1s infinite}.acct-dot.off{background:#94a3b8}.acct-dot.err{background:#f87171}
 @keyframes pulse{50%{opacity:.35}}
 @media(max-width:560px){.acct-txt{display:none}}
+
+/* ===== v7: HTN switch, recent entries, today logged ===== */
+.subnav.hn-switch{display:flex;gap:10px;margin:0 0 18px;padding:0}
+.subnav.hn-switch button{flex:1;min-height:64px;font-size:17px;border-radius:16px;justify-content:center}
+.hn-all{margin:22px 0 8px}
+.hn-all-chips{margin-bottom:12px}
+.badge.hn-b{letter-spacing:.02em}
+.hn-b-health{background:#fde8ef;color:#be123c}
+.hn-b-training{background:#eef4ff;color:#1d4ed8}
+.hn-b-nutrition{background:#e6f7ef;color:#047857}
+@media (prefers-color-scheme:dark){html:not([data-theme=light]) .hn-b-health{background:#3a1520;color:#fb7185}html:not([data-theme=light]) .hn-b-training{background:#152a4d;color:#93c5fd}html:not([data-theme=light]) .hn-b-nutrition{background:#0f2a22;color:#34d399}}
+html[data-theme=dark] .hn-b-health{background:#3a1520;color:#fb7185}
+html[data-theme=dark] .hn-b-training{background:#152a4d;color:#93c5fd}
+html[data-theme=dark] .hn-b-nutrition{background:#0f2a22;color:#34d399}
+#recentBox{margin-top:18px}
+.lsec.recent{margin-top:16px}
+.rec-row{display:flex;align-items:baseline;gap:12px;width:100%;min-height:52px;padding:8px 4px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;text-align:left;color:inherit;flex-wrap:wrap}
+.rec-row:hover{background:var(--soft)}
+.rec-d{flex:none;min-width:92px;color:var(--muted)}
+.rec-t{flex:1 1 140px;font-weight:650}
+.rec-m{flex:1 1 120px}
+.lsec.t-logged{margin-top:12px;border-style:dashed}
+.kpi.dated::before{background:var(--green)}
+.kpi.logged::before{background:var(--amber)}
+#hnNut.hidden,#hnMeas.hidden{display:none}

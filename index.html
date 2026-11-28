@@ -155,6 +155,7 @@
       </div>
       <aside class="cards-detail-pane" id="cardDetail" aria-live="polite"></aside>
     </div>
+    <div id="hnAllPane" class="hn-all hidden"></div>
   </section>
 
   <!-- SHOPPING -->
@@ -214,10 +215,14 @@
       </div>
     </div>
     <div id="hnFields" class="mod-fields hidden">
-      <div class="row3">
+      <div class="row3" id="hnNut">
         <label>kcal<input id="cKcal" type="number" min="0" step="1" placeholder="kcal" inputmode="numeric"></label>
         <label>Protein (g)<input id="cProt" type="number" min="0" step="0.1" placeholder="g" inputmode="decimal"></label>
         <label>Amount<input id="cAmt" maxlength="40" placeholder="e.g. 500 ml, 1 serving"></label>
+      </div>
+      <div class="row2 hidden" id="hnMeas">
+        <label>Value<input id="cVal" type="number" step="any" inputmode="decimal" placeholder="e.g. 72"></label>
+        <label>Unit<input id="cUnit" maxlength="20" placeholder="e.g. kg, mmHg, °C"></label>
       </div>
     </div>
     <div id="xFields" class="mod-fields"></div>

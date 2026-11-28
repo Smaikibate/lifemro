@@ -1,7 +1,8 @@
 'use strict';
 /* Global Aerospace Maintenance: extension layer (loaded after app.js).
    Adds Autopark / Finance / View modules, aircraft + vehicle registries, photos (IndexedDB),
-   Aviation hub (time tracking, tech log, parts), module paging, collapsible lists, Today providers. */
+   Aviation hub (time tracking, tech log, parts), module paging, collapsible lists, Today providers,
+   HTN sub-modules, Recent entries, Today (due/dated/logged today only). */
 
 /* ---------- constants / icons ---------- */
 const FL_CATS=['Tyres','Brakes','Engine','Transmission','Suspension/Steering','Electrical/Lights','Body','Interior','Service/Inspection'];
@@ -91,6 +92,8 @@ function ensureExt(d){
     for(const c of d.avCards||[]){ const r=(c.acReg||'').trim().toUpperCase(); if(r && !d.aircraft.some(a=>a.reg===r)) d.aircraft.push({id:'ac-'+slug(r),reg:r,type:'',operator:'',msn:''}); }
   }
   for(const v of d.vehicles){ v.tracking=v.tracking||[]; v.specs=v.specs||[]; v.expenses=v.expenses||[]; v.income=v.income||[]; }
+  if(typeof migrateHn==='function') migrateHn(d);
+  try{ const s=localStorage.getItem(HN_SUB_KEY); if(['health','training','nutrition'].includes(s)) ui.sub.hn=s; }catch(_){}
   return d;
 }
 { const _ens=ensureCollections; ensureCollections=function(){ _ens(); ensureExt(db); applyView(); }; }
@@ -166,7 +169,7 @@ function xCollect(m,v){
   for(const f of m.fields||[]){ const el=$('#x_'+f.k); if(!el) continue; v[f.k]= f.t==='number' ? (el.value===''?'':Number(el.value)) : el.value; }
   if(m.key==='av') ensureAircraft(v.acReg);
 }
-{ const _oe=openEditor; openEditor=function(c){ if(!c && !ui.preset && MODS[ui.mod].subs) ui.sub[ui.mod]='cards'; _oe(c); }; }
+{ const _oe=openEditor; openEditor=function(c){ if(!c && !ui.preset && MODS[ui.mod].subs && ui.mod!=='hn') ui.sub[ui.mod]='cards'; if(!c && ui.mod==='hn' && typeof hnApplyDefault==='function') hnApplyDefault(); _oe(c); if(typeof toggleHnFields==='function') toggleHnFields(); }; }
 { const _de=deleteEditing; deleteEditing=function(){ const id=editing&&editing.id; _de(); if(id&&!getCard(id)) photosDeleteRef('card:'+id).catch(()=>{}); }; }
 { const _sv=saveEditor; saveEditor=function(e){ _sv(e); ui.preset=null; }; }
 
@@ -254,14 +257,15 @@ function decorateList(m){
   const list=$('#cardList'); if(!list) return;
   const rows=[...list.querySelectorAll('.wrow')]; if(!rows.length) return;
   const mk=(key,title,n)=>{ const d=document.createElement('div'); d.innerHTML=collapsible(key,title,n,''); return d.firstElementChild; };
-  const outer=mk('list:'+m.key,esc(m.title)+' · full list',rows.length);
+  const outer=mk('list:'+m.key+(m.key==='hn'&&typeof hnSub==='function'?':'+hnSub():''),esc(m.key==='hn'&&typeof hnSubLabel==='function'?hnSubLabel():m.title)+' · entries',rows.length);
   const body=outer.querySelector('.lbody');
   if(m.key==='hn' && !$('#fCat').value){
     const cats=[]; rows.forEach(r=>{ const c=(getCard(r.dataset.id)||{}).category||'Other'; if(!cats.includes(c)) cats.push(c); });
     const order=m.cats(); cats.sort((a,b)=>(order.indexOf(a)+1||99)-(order.indexOf(b)+1||99));
+    const sub=typeof hnSub==='function'?hnSub():'health';
     for(const cat of cats){
       const rs=rows.filter(r=>((getCard(r.dataset.id)||{}).category||'Other')===cat);
-      const s=mk('list:hn:'+cat,esc(cat),rs.length); s.classList.add('sub'); s.querySelector('.lbody').append(...rs); body.appendChild(s);
+      const s=mk('list:hn:'+sub+':'+cat,esc(cat),rs.length); s.classList.add('sub'); s.querySelector('.lbody').append(...rs); body.appendChild(s);
     }
   } else body.append(...rows);
   list.innerHTML=''; list.appendChild(outer);
@@ -282,18 +286,18 @@ function renderSubnav(m,sub){
     const m=activeMod(); const sub=m.subs?subOf(m):'cards';
     renderSubnav(m,sub);
     const t=$('#modTitle'); if(t) t.innerHTML=`${ico(m.key,'h-ico')}<span>${esc(m.title)}</span>`;
-    const showCards=sub==='cards';
+    const showCards=sub==='cards'||m.key==='hn';
     $('#cardsSplit').classList.toggle('hidden',!showCards);
     $('#extPane').classList.toggle('hidden',showCards);
-    if(showCards){ _rc(); decorateList(m); }
-    else renderExt(m,sub);
+    if(showCards){ _rc(); decorateList(m); if(typeof paintRecentList==='function') paintRecentList(m); if(typeof paintHnAll==='function') paintHnAll(m); }
+    else { const hp=$('#hnAllPane'), rb=$('#recentBox'); if(hp){ hp.classList.add('hidden'); hp.innerHTML=''; } if(rb) rb.innerHTML=''; renderExt(m,sub); }
   };
 }
-{ const _sc=selectCard; selectCard=function(id){ const k=modOfCard(id); if(MODS[k].subs){ ui.sub[k]='cards'; } ui.mod=k; _sc(id); }; }
-{ const _st=startJob; startJob=function(id){ const k=modOfCard(id); if(MODS[k]&&MODS[k].subs) ui.sub[k]='cards'; _st(id); const c=getCard(id); if(k==='av'&&c&&c.status==='prog'&&db.currentId===id) avStart(c.acReg,c.id,c.title,true); }; }
+{ const _sc=selectCard; selectCard=function(id){ const k=modOfCard(id); if(MODS[k]&&MODS[k].subs){ ui.sub[k]= k==='hn' ? ((getCard(id)||{}).hnMod||(typeof hnModOf==='function'&&hnModOf((getCard(id)||{}).category))||'health') : 'cards'; } ui.mod=k; _sc(id); }; }
+{ const _st=startJob; startJob=function(id){ const k=modOfCard(id); if(MODS[k]&&MODS[k].subs) ui.sub[k]=k==='hn'?((getCard(id)||{}).hnMod||'health'):'cards'; _st(id); const c=getCard(id); if(k==='av'&&c&&c.status==='prog'&&db.currentId===id) avStart(c.acReg,c.id,c.title,true); }; }
 { const _pj=pauseJob; pauseJob=function(){ const id=db.currentId; _pj(); if(id) avStopCard(id); }; }
 { const _ds=doSign; doSign=function(e){ const id=signing&&signing.id; _ds(e); const c=getCard(id); if(c&&c.status==='done') avStopCard(id); }; }
-{ const _ot=openTodayItem; openTodayItem=function(it){ if(it.cardId&&MODS[it.mod].subs) ui.sub[it.mod]='cards'; _ot(it); }; }
+{ const _ot=openTodayItem; openTodayItem=function(it){ if(it.cardId&&MODS[it.mod]&&MODS[it.mod].subs) ui.sub[it.mod]=it.mod==='hn'?((getCard(it.cardId)||{}).hnMod||'health'):'cards'; _ot(it); }; }
 
 /* ---------- home: module tiles with paging (5 per page) ---------- */
 function homeTiles(){
@@ -304,7 +308,7 @@ function homeTiles(){
   const trk=vehicleAlerts().length;
   const sess=(db.avSessions||[]).filter(s=>!s.end).length;
   return [
-    {go:'dashboard',cls:'today',ico:'today',name:'Today',meta:(over?`${over} overdue`:'Due now and next 7 days')+(cur?` · current ${cur.id}`:''),count:allCards().filter(c=>c.status!=='done').length},
+    {go:'dashboard',cls:'today',ico:'today',name:'Today',meta:(()=>{ const it=typeof getTodayItems==='function'?getTodayItems():[]; const n=it.filter(i=>i.level!=='logged').length,l=it.filter(i=>i.level==='logged').length; return n||l?`${n} for today${l?` · ${l} logged`:''}`:'Nothing for today'; })(),count:(typeof getTodayItems==='function'?getTodayItems():[]).length},
     {go:'aviation',cls:'av',ico:'av',name:'Aviation',meta:`Авиация · ${open('av')} open${sess?' · working':''}`,count:open('av'),mod:'av'},
     {go:'autopark',cls:'fl',ico:'fl',name:'Autopark',meta:`Автопарк · ${(db.vehicles||[]).length} vehicles${trk?` · ${trk} due`:''}`,count:open('fl'),mod:'fl'},
     {go:'health',cls:'hn',ico:'hn',name:'Health, Training and Nutrition',meta:`Здраве, тренировки и хранене · ${open('hn')} open`,count:open('hn'),mod:'hn'},
@@ -325,7 +329,7 @@ renderHome=function(){
     <span class="mod-count">${t.count}</span></button>`).join('');
   $$('#modules [data-go]').forEach(b=>b.onclick=()=>{
     const go=b.dataset.go; const mk=TAB_MOD[go];
-    if(mk){ ui.selectedId=null; ui.sub[mk]=MODS[mk].subDefault||'cards'; ui.mod=mk; }
+    if(mk){ ui.selectedId=null; if(!ui.sub[mk]) ui.sub[mk]=MODS[mk].subDefault||'cards'; ui.mod=mk; }
     showTab(go);
   });
   const pg=$('#pager');
@@ -451,7 +455,7 @@ function openAircraftDlg(ac,prefill){
 /* ================= signature pad for standalone sign-offs ================= */
 function makePad(canvas){
   const p={empty:true,drawing:false,last:null};
-  p.resize=()=>{ const r=canvas.getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1),w=Math.max(240,r.width),h=Math.max(140,r.height);
+  p.resize=(force)=>{ if(!force && !p.empty) return; const r=canvas.getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1),w=Math.max(240,r.width),h=Math.max(140,r.height);
     canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr); const x=canvas.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.lineWidth=2.6; x.lineCap='round'; x.lineJoin='round'; x.strokeStyle='#111827'; x.fillStyle='#fff8e8'; x.fillRect(0,0,w,h); p.ctx=x; p.empty=true; };
   const pos=e=>{ const r=canvas.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
   canvas.addEventListener('pointerdown',e=>{ e.preventDefault(); try{ canvas.setPointerCapture(e.pointerId); }catch(_){} p.drawing=true; p.last=pos(e); });
@@ -467,8 +471,8 @@ function openMaintAction(ac){
     <label>Name or initials<input id="maName" required maxlength="40" value="${esc(db.signer||'')}"></label>
     <div class="pad-wrap"><div class="pad-toolbar"><span>Signature</span><button type="button" class="pad-clear" id="maClear">Clear</button></div><canvas id="maPad" aria-label="Signature pad" style="height:200px"></canvas></div>
     <div class="dlg-foot"><span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn ok lg">Accept</button></div></form>`,'ma-dlg');
-  d.showModal(); const pad=makePad($('#maPad')); pad.resize(); requestAnimationFrame(()=>requestAnimationFrame(pad.resize)); setTimeout(pad.resize,120);
-  $('#maClear').onclick=()=>pad.resize();
+  d.showModal(); const pad=makePad($('#maPad')); pad.resize(true); requestAnimationFrame(()=>requestAnimationFrame(()=>pad.resize())); setTimeout(()=>pad.resize(),120);
+  $('#maClear').onclick=()=>pad.resize(true);
   $('#maForm').onsubmit=e=>{ e.preventDefault(); if(pad.empty){ toast('Please sign before accepting'); return; }
     const by=$('#maName').value.trim(); db.techLog.push({id:uid(),acReg:ac.reg,at:nowISO(),by,text:$('#maText').value.trim(),signature:pad.data()});
     if(!db.signer) db.signer=by; save(); d.close(); render(); toast('Maintenance action signed'); };
@@ -561,7 +565,7 @@ function openTrackDlg(v,t){
     <div class="dlg-foot">${t?'<button type="button" class="btn danger ghost" id="tDel">Delete</button>':''}<span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn primary lg">Save</button></div></form>`);
   $('#trkForm').onsubmit=e=>{ e.preventDefault(); const type=$('#tType').value; const rec={type,label:$('#tLabel').value.trim()||type,due:$('#tDue').value,dueKm:$('#tKm').value===''?'':Number($('#tKm').value)};
     if(!rec.due&&rec.dueKm===''){ toast('Set a due date or a km value'); return; }
-    if(t) Object.assign(t,rec); else v.tracking.push({id:uid(),...rec}); save(); d.close(); render(); toast('Tracking item saved'); };
+    if(t) Object.assign(t,rec); else v.tracking.push({id:uid(),created:nowISO(),...rec}); save(); d.close(); render(); toast('Tracking item saved'); };
   const del=$('#tDel'); if(del) del.onclick=()=>{ v.tracking=v.tracking.filter(x=>x!==t); save(); d.close(); render(); };
   d.showModal();
 }
@@ -574,7 +578,7 @@ function openMoneyDlg(v,kind,year,entry){
     <div class="dlg-foot">${entry?'<button type="button" class="btn danger ghost" id="mDel">Delete</button>':''}<span class="spacer"></span><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn primary lg">Save</button></div></form>`);
   const arr=exp?v.expenses:v.income;
   $('#monForm').onsubmit=e=>{ e.preventDefault(); const rec={date:$('#mDate').value,amount:Number($('#mAmt').value),note:$('#mNote').value.trim()}; if(exp) rec.cat=$('#mCat').value;
-    if(entry) Object.assign(entry,rec); else arr.push({id:uid(),...rec}); save(); d.close(); render(); toast('Saved'); };
+    if(entry) Object.assign(entry,rec); else arr.push({id:uid(),created:nowISO(),...rec}); save(); d.close(); render(); toast('Saved'); };
   const del=$('#mDel'); if(del) del.onclick=()=>{ const i=arr.indexOf(entry); if(i>=0) arr.splice(i,1); save(); d.close(); render(); };
   d.showModal();
 }
@@ -818,3 +822,310 @@ importJSON=function(file){
   };
   r.readAsText(file);
 };
+
+/* ================= v7: HTN sub-modules, Recent entries, Today (today-only) ================= */
+const HN_SUB_KEY='gam.hnSub.v1';
+const HN_SUBS=[
+  {key:'health',label:'Health',cats:['Symptoms','Medications','Appointments','Measurements'],defaultCat:'Symptoms'},
+  {key:'training',label:'Training',cats:['Workouts','Exercise','Progress'],defaultCat:'Workouts'},
+  {key:'nutrition',label:'Nutrition',cats:['Meals','Water intake','Supplements'],defaultCat:'Meals'},
+];
+const HN_CAT_MIGRATE={'Progress notes':'Progress'};
+const HN_MOD_BY_CAT={};
+for(const s of HN_SUBS) for(const c of s.cats) HN_MOD_BY_CAT[c]=s.key;
+HN_MOD_BY_CAT['Health']='health';
+HN_MOD_BY_CAT['Progress notes']='training';
+function hnSub(){ return ['health','training','nutrition'].includes(ui.sub.hn)?ui.sub.hn:'health'; }
+function hnSubDef(k){ return HN_SUBS.find(s=>s.key===k)||HN_SUBS[0]; }
+function hnSubLabel(k){ return hnSubDef(k||hnSub()).label; }
+function setHnSub(k){ if(!HN_SUBS.some(s=>s.key===k)) return; ui.sub.hn=k; try{ localStorage.setItem(HN_SUB_KEY,k); }catch(_){} }
+function hnModOf(cat){ return HN_MOD_BY_CAT[cat]||( (db.hnCustomCats||[]).includes(cat) ? (ui.hnCustomSub&&ui.hnCustomSub[cat]) : null )||'health'; }
+function migrateHn(d){
+  let ch=false;
+  for(const c of d.hnCards||[]){
+    if(HN_CAT_MIGRATE[c.category]){ c.category=HN_CAT_MIGRATE[c.category]; ch=true; }
+    const m=hnModOf(c.category);
+    if(c.hnMod!==m){ c.hnMod=m; ch=true; }
+  }
+  if(ch){ d._hnMigrated=true; }
+  return ch;
+}
+function hnCatsFor(sub){
+  const s=hnSubDef(sub||hnSub());
+  const legacy=[];
+  for(const c of db.hnCards||[]){
+    const m=c.hnMod||hnModOf(c.category);
+    if(m===s.key && !s.cats.includes(c.category) && !legacy.includes(c.category)) legacy.push(c.category);
+  }
+  const custom=(db.hnCustomCats||[]).filter(n=>{
+    if(s.cats.includes(n)||legacy.includes(n)) return false;
+    const used=(db.hnCards||[]).filter(c=>c.category===n);
+    if(!used.length) return (ui.hnCustomSub||{})[n]===s.key;
+    return used.some(c=>(c.hnMod||hnModOf(c.category))===s.key);
+  });
+  return [...s.cats, ...legacy, ...custom];
+}
+MODS.hn.subs=HN_SUBS.map(s=>[s.key,s.label]);
+MODS.hn.subDefault=(typeof ui!=='undefined'&&ui.sub&&ui.sub.hn)||'health';
+MODS.hn.cats=()=>hnCatsFor(hnSub());
+function hnApplyDefault(){ const s=hnSubDef(hnSub()); MODS.hn.defaultCat=s.defaultCat; }
+function hnExtra(c){
+  const p=[];
+  if(c.value!==''&&c.value!=null) p.push(String(c.value)+(c.unit?' '+c.unit:''));
+  if(c.kcal!==''&&c.kcal!=null) p.push(c.kcal+' kcal');
+  if(c.protein!==''&&c.protein!=null) p.push(c.protein+' g protein');
+  if(c.amount) p.push(c.amount);
+  return p.join(' · ');
+}
+function toggleHnFields(){
+  const m=activeMod();
+  const host=$('#hnFields'); if(!host) return;
+  if(m.extras!=='hn'){ host.classList.add('hidden'); return; }
+  host.classList.remove('hidden');
+  const cat=$('#cCat')?.value||'';
+  const nut=cat?['Meals','Water intake','Supplements'].includes(cat):(hnSub()==='nutrition');
+  const meas=cat==='Measurements';
+  $('#hnNut')?.classList.toggle('hidden',!nut);
+  $('#hnMeas')?.classList.toggle('hidden',!meas);
+  if(!nut&&!meas) host.classList.add('hidden');
+}
+{ const _se=syncEditorSegs; syncEditorSegs=function(){ _se(); toggleHnFields(); }; }
+{ const _xc=xCollect; xCollect=function(m,v){ _xc(m,v); if(m.key==='hn') v.hnMod=hnModOf(v.category)||hnSub(); }; }
+{ const _ac=addCustomCat; addCustomCat=function(){
+  const name=(prompt('New category name / Ново име на категория:')||'').trim(); if(!name) return;
+  const all=HN_SUBS.flatMap(s=>s.cats);
+  if(!db.hnCustomCats) db.hnCustomCats=[];
+  if(db.hnCustomCats.includes(name)||all.includes(name)){ toast('That category already exists'); return; }
+  db.hnCustomCats.push(name); ui.hnCustomSub=ui.hnCustomSub||{}; ui.hnCustomSub[name]=hnSub();
+  save(); refreshModControls(); renderCards(); toast(`Category “${name}” added`);
+}; }
+{ const _fc=filteredCards; filteredCards=function(){
+  let list=_fc();
+  if(activeMod().key==='hn') list=list.filter(c=>(c.hnMod||hnModOf(c.category))===hnSub());
+  return list;
+}; }
+
+{ const _rsn=renderSubnav; renderSubnav=function(m,sub){
+  if(m.key!=='hn'){ const nav=$('#subnav'); if(nav) nav.classList.remove('hn-switch','big-seg'); return _rsn(m,sub); }
+  const nav=$('#subnav');
+  nav.classList.remove('hidden'); nav.classList.add('hn-switch','seg','big-seg');
+  nav.innerHTML=HN_SUBS.map(s=>`<button type="button" role="tab" data-sub="${s.key}" class="${s.key===hnSub()?'active':''}">${esc(s.label)}</button>`).join('');
+  nav.querySelectorAll('button').forEach(b=>b.onclick=()=>{ setHnSub(b.dataset.sub); ui.selectedId=null; if($('#fCat')) $('#fCat').value=''; refreshModControls(); render(); window.scrollTo({top:0}); });
+}; }
+
+function paintHnAll(m){
+  const pane=$('#hnAllPane'); if(!pane) return;
+  if(!m||m.key!=='hn'){ pane.classList.add('hidden'); pane.innerHTML=''; return; }
+  pane.classList.remove('hidden');
+  const filt=ui.hnAllFilter||'all';
+  const all=(db.hnCards||[]).slice().sort((a,b)=>(b.updated||b.created||'').localeCompare(a.updated||a.created||''));
+  const list=filt==='all'?all:all.filter(c=>(c.hnMod||hnModOf(c.category))===filt);
+  const chips=[['all','All'],...HN_SUBS.map(s=>[s.key,s.label])].map(([k,l])=>`<button type="button" data-hf="${k}" class="${filt===k?'active':''}">${esc(l)}</button>`).join('');
+  const rows=list.map(c=>{
+    const sub=c.hnMod||hnModOf(c.category);
+    const extra=hnExtra(c);
+    return `<article class="wrow" data-hid="${c.id}"><div class="wmain"><div class="wid">${c.id} <span class="badge hn-b hn-b-${sub}">${esc(hnSubLabel(sub))}</span> ${statusBadge(c.status)}${catBadge(c.category)}</div><div class="wt">${esc(c.title)}</div><div class="wm">${esc(dueText(c))}${extra?' · '+esc(extra):''}</div></div></article>`;
+  }).join('')||'<div class="empty">No entries.</div>';
+  pane.innerHTML=`<div class="seg hn-all-chips" role="group" aria-label="Filter all entries">${chips}</div>`+collapsible('hn:all','All entries',list.length,rows);
+}
+
+/* ---------- Recent entries ---------- */
+const REC={};
+function recRow(it,key,i){
+  return `<button type="button" class="rec-row" data-rk="${esc(key)}" data-ri="${i}"><span class="mono small rec-d">${esc(it.date||'—')}</span><span class="rec-t">${esc(it.title)}</span><span class="muted small rec-m">${esc(it.meta||'')}</span></button>`;
+}
+function recentHTML(key,items){
+  const list=(items||[]).slice().sort((a,b)=>(b.sort||b.date||'').localeCompare(a.sort||a.date||'')||String(b.title||'').localeCompare(String(a.title||'')));
+  REC[key]=list;
+  const inner=list.length?list.map((it,i)=>recRow(it,key,i)).join(''):'<div class="empty">No entries yet.</div>';
+  return collapsible(key,'Recent entries',list.length,inner,'recent');
+}
+function appendRecent(host,key,items){
+  if(!host) return;
+  host.insertAdjacentHTML('beforeend', recentHTML(key,items));
+}
+function paintRecentList(m){
+  let box=$('#recentBox');
+  if(!box){ box=document.createElement('div'); box.id='recentBox'; const list=$('#cardList'); if(list&&list.parentNode) list.after(box); else return; }
+  const sub=m.key==='hn'?hnSub():'cards';
+  const key='recent:'+m.key+':'+sub;
+  box.innerHTML=recentHTML(key, recentFor(m, sub));
+}
+document.addEventListener('click',e=>{
+  const hf=e.target.closest('#hnAllPane [data-hf]');
+  if(hf){ ui.hnAllFilter=hf.dataset.hf; paintHnAll(MODS.hn); return; }
+  const hr=e.target.closest('#hnAllPane [data-hid]');
+  if(hr){ selectCard(hr.dataset.hid); return; }
+  const r=e.target.closest('.rec-row'); if(!r) return;
+  const it=(REC[r.dataset.rk]||[])[+r.dataset.ri];
+  if(it&&it.open) it.open();
+});
+
+function recCard(c){
+  const m=MODS[modOfCard(c.id)]||{};
+  const extra=(m.labelOf?m.labelOf(c):c.category)||'';
+  const bits=[c.category, extra&&extra!==c.category?extra:'', c.due?dueText(c):'', m.key==='fn'&&c.eur!==''&&c.eur!=null?fmtEur(c.eur):'', m.key==='hn'?hnExtra(c):''].filter(Boolean);
+  return {date:localDate(c.updated||c.created)||c.due||'', sort:c.updated||c.created||c.due||'', title:`${c.id} · ${c.title}`, meta:bits.join(' · '),
+    open(){ if(m.key==='hn') setHnSub(c.hnMod||hnModOf(c.category)); selectCard(c.id); }};
+}
+function recSession(s){
+  return {date:localDate(s.start), sort:s.start, title:`Session · ${s.acReg||'—'}`, meta:`${fmtTime(s.start)}–${s.end?fmtTime(s.end):'now'} · ${fmtDur(msIn(s,new Date(0),new Date(8.64e15)))}${s.note?' · '+s.note:''}${s.cardId?' · '+s.cardId:''}`,
+    open(){ ui.mod='av'; ui.sub.av='time'; showTab('aviation'); openSession(s.id); }};
+}
+function recPart(p){
+  return {date:localDate(p.created)||'', sort:p.created||'', title:`${p.partNo||'Part'} · ${p.desc||''}`.trim(), meta:`×${p.qty||1}${p.acReg?' · '+p.acReg:''} · ${p.status}`,
+    open(){ ui.mod='av'; ui.sub.av='parts'; ui.selectedId=null; showTab('aviation'); }};
+}
+function recTl(x,ac){
+  return {date:localDate(x.at), sort:x.at, title:`${x.no} · ${(x.text||'').slice(0,80)}`, meta:escPlain(x.by||''),
+    open(){ ui.mod='av'; ui.sub.av=ac?('ac:'+ac.id):'aircraft'; showTab('aviation'); }};
+}
+function escPlain(t){ return String(t||''); }
+function recMoney(v,kind,e){
+  return {date:e.date||localDate(e.created)||'', sort:(e.created||'')+ (e.date||''), title:`${kind==='exp'?'Expense':'Income'} · ${fmtEur(e.amount)}`, meta:[e.cat,v.name,e.note].filter(Boolean).join(' · '),
+    open(){ openVehicle(v.id,'money'); }};
+}
+function recTrack(v,t){
+  const st=trackStatus(v,t);
+  return {date:t.due||localDate(t.created)||'', sort:t.created||t.due||'', title:`${t.label} · ${v.name}`, meta:[t.due?'due '+t.due:'', t.dueKm!==''&&t.dueKm!=null?'at '+t.dueKm+' km':'', st.text].filter(Boolean).join(' · '),
+    open(){ openVehicle(v.id,'tracking'); }};
+}
+function recAc(a){
+  return {date:localDate(a.created||a.updated)||'', sort:a.created||a.updated||a.reg, title:a.reg, meta:[a.manufacturer,a.model||a.type,a.operator,a.msn?'MSN '+a.msn:''].filter(Boolean).join(' · '),
+    open(){ ui.mod='av'; ui.sub.av='ac:'+a.id; showTab('aviation'); }};
+}
+
+function recentFor(m,sub){
+  const [pg,arg]=(sub||'').split(':');
+  if(m.key==='hn') return (db.hnCards||[]).filter(c=>(c.hnMod||hnModOf(c.category))===(sub||hnSub())).map(recCard);
+  if(pg==='cards'||(!pg&&m.cardsKey)) return (db[m.cardsKey]||[]).map(recCard);
+  if(m.key==='av'&&pg==='home') return [...(db.avCards||[]).map(recCard), ...(db.avSessions||[]).map(recSession), ...(db.avParts||[]).map(recPart), ...(db.techLog||[]).map(x=>recTl(x,acByReg(x.acReg)))];
+  if(m.key==='av'&&pg==='time') return (db.avSessions||[]).map(recSession);
+  if(m.key==='av'&&pg==='aircraft') return (db.aircraft||[]).map(recAc);
+  if(m.key==='av'&&pg==='ac'){
+    const a=(db.aircraft||[]).find(x=>x.id===arg); if(!a) return [];
+    const cards=(db.avCards||[]).filter(c=>(c.acReg||'').toUpperCase()===a.reg.toUpperCase()).map(recCard);
+    const sess=(db.avSessions||[]).filter(s=>(s.acReg||'').toUpperCase()===a.reg.toUpperCase()).map(recSession);
+    const parts=(db.avParts||[]).filter(p=>(p.acReg||'').toUpperCase()===a.reg.toUpperCase()).map(recPart);
+    const tl=techLogFor(a).map(x=>recTl(x,a));
+    return [...cards,...sess,...parts,...tl];
+  }
+  if(m.key==='av'&&pg==='parts') return (db.avParts||[]).map(recPart);
+  if(m.key==='fl'&&pg==='veh'&&!arg){
+    const out=[];
+    for(const v of db.vehicles||[]){ (v.expenses||[]).forEach(e=>out.push(recMoney(v,'exp',e))); (v.income||[]).forEach(e=>out.push(recMoney(v,'inc',e))); (v.tracking||[]).forEach(t=>out.push(recTrack(v,t))); }
+    return out.concat((db.flCards||[]).map(recCard));
+  }
+  if(m.key==='fl'&&pg==='veh'&&arg){
+    const v=vehById(arg); if(!v) return [];
+    const tab=ui.vtab||'cards';
+    if(tab==='cards') return (db.flCards||[]).filter(c=>c.vehId===v.id).map(recCard);
+    if(tab==='tracking') return (v.tracking||[]).map(t=>recTrack(v,t));
+    if(tab==='money') return [...(v.expenses||[]).map(e=>recMoney(v,'exp',e)), ...(v.income||[]).map(e=>recMoney(v,'inc',e))];
+    if(tab==='specs') return (v.specs||[]).map((sp,i)=>({date:'',sort:String(i),title:sp.k,meta:sp.v,open(){ openVehicle(v.id,'specs'); }}));
+  }
+  if(m.key==='fn') return (db.fnCards||[]).map(recCard);
+  if(m.key==='vw') return (db.vwCards||[]).map(recCard);
+  return (db[m.cardsKey]||[]).map(recCard);
+}
+
+{ const _re=renderExt; renderExt=function(m,sub){ _re(m,sub); const host=$('#extPane'); if(host) appendRecent(host,'recent:'+m.key+':'+sub+((m.key==='fl'&&(sub||'').startsWith('veh:'))?':'+(ui.vtab||'cards'):''), recentFor(m,sub)); }; }
+
+/* ---------- Today: only items connected to today ---------- */
+function todayItemCard(m,c,level,when){
+  const src=SRC[m.key]||{label:m.title,cls:'',svg:''};
+  const extra=m.labelOf?m.labelOf(c):(m.key==='hn'?hnSubLabel(c.hnMod||hnModOf(c.category)):c.category);
+  const subLab=m.key==='hn'?hnSubLabel(c.hnMod||hnModOf(c.category)):src.label;
+  return {key:c.id,mod:m.key,label:subLab+(extra&&extra!==subLab?' · '+extra:''),cls:src.cls,svg:src.svg||ICONS[m.key]||'',
+    id:c.id,title:c.title,due:c.due,level,pri:c.priority,mel:c.mel,goable:c.status!=='done',cardId:c.id,whenText:when};
+}
+getTodayItems=function(){
+  const t=todayStr();
+  const out=[];
+  const isNut=['Meals','Water intake','Supplements','Workouts','Exercise','Progress','Measurements','Symptoms','Medications'];
+  for(const m of Object.values(MODS).filter(x=>VISIBLE_MODS(x.key))){
+    for(const c of db[m.cardsKey]||[]){
+      const dueToday=!!(c.due&&daysUntil(c.due)===0);
+      const createdToday=!!(c.created&&localDate(c.created)===t);
+      const appt=m.key==='hn'&&c.category==='Appointments';
+      const datedCat=(m.key==='fn'&&['Income','Expenses'].includes(c.category))||(m.key==='hn'&&isNut.includes(c.category));
+      let level=null, when='Today';
+      if(dueToday&&(appt||datedCat)){ level='dated'; when='Dated today'; }
+      else if(dueToday){ level='today'; when='Today'; }
+      else if(createdToday){ level='logged'; when='Logged today'; }
+      if(level) out.push(todayItemCard(m,c,level,when));
+    }
+  }
+  for(const v of db.vehicles||[]){
+    for(const tr of v.tracking||[]){
+      const dueToday=!!(tr.due&&daysUntil(tr.due)===0);
+      const createdToday=!!(tr.created&&localDate(tr.created)===t);
+      if(!dueToday&&!createdToday) continue;
+      const st=trackStatus(v,tr);
+      const level=dueToday?'dated':'logged';
+      out.push({key:'trk:'+tr.id,mod:'fl',label:'Autopark · '+v.name,cls:SRC.fl.cls,svg:ICONS.fl,id:'',title:`${tr.label} — ${st.text}`,due:tr.due||'',level,whenText:dueToday?'Due today':'Logged today',
+        open(){ openVehicle(v.id,'tracking'); }});
+    }
+    for(const kind of ['expenses','income']){
+      for(const e of v[kind]||[]){
+        const dated=e.date===t, logged=!!(e.created&&localDate(e.created)===t);
+        if(!dated&&!logged) continue;
+        const level=dated?'dated':'logged';
+        out.push({key:kind+':'+e.id,mod:'fl',label:'Autopark · '+v.name,cls:SRC.fl.cls,svg:ICONS.fl,id:'',title:`${kind==='expenses'?'Expense':'Income'} ${fmtEur(e.amount)}${e.cat?' · '+e.cat:''}${e.note?' · '+e.note:''}`,due:e.date||'',level,whenText:dated?'Dated today':'Logged today',
+          open(){ openVehicle(v.id,'money'); }});
+      }
+    }
+  }
+  const sess=(db.avSessions||[]).filter(s=>msIn(s,startOfDay(),new Date(8.64e15))>0);
+  if(sess.length){
+    const tday=totals(startOfDay()); const run=avRunning();
+    out.push({key:'av-time',mod:'av',label:'Aviation · Work today',cls:SRC.av.cls,svg:ICONS.av,id:'',title:`Work logged today: ${fmtDur(tday.sum)} (${sess.length} session${sess.length>1?'s':''})${run?' · running':''}`,due:t,level:'dated',whenText:fmtDur(tday.sum),
+      open(){ ui.mod='av'; ui.sub.av='time'; ui.selectedId=null; showTab('aviation'); }});
+  }
+  for(const p of db.avParts||[]){
+    if(!(p.created&&localDate(p.created)===t)) continue;
+    out.push({key:'part:'+p.id,mod:'av',label:'Aviation · Parts'+(p.acReg?' · '+p.acReg:''),cls:SRC.av.cls,svg:ICONS.av,id:'',title:`${p.partNo||''} ${p.desc||''} ×${p.qty||1} — ${p.status}`.trim(),due:'',level:'dated',whenText:'Noted today',
+      open(){ ui.mod='av'; ui.sub.av='parts'; ui.selectedId=null; showTab('aviation'); }});
+  }
+  const ord={today:0,dated:1,logged:2};
+  return out.sort((a,b)=>(ord[a.level]??9)-(ord[b.level]??9)||(a.due||'9999').localeCompare(b.due||'9999')||(a.title||'').localeCompare(b.title||''));
+};
+renderTodayList=function(items){
+  const mode=db.todayGroup==='type'?'type':'source';
+  $$('#todayGroupSeg button').forEach(b=>b.classList.toggle('active', b.dataset.g===mode));
+  const main=items.filter(i=>i.level!=='logged'), logged=items.filter(i=>i.level==='logged');
+  const sec=(title,list,cls='')=>list.length?`<div class="tgroup ${cls}"><div class="tgroup-head">${title}<span class="mono">${list.length}</span></div>${list.map(todayRow).join('')}</div>`:'';
+  let html='';
+  if(!main.length) html+='<div class="empty">Nothing due or dated today.</div>';
+  else if(mode==='source'){
+    const order=[...new Set(main.map(i=>i.mod))];
+    html+=order.map(m=>{ const src=SRC[m]||{label:m,cls:'',svg:''}; return sec(`<span class="src-badge ${src.cls}"><svg viewBox="0 0 24 24">${src.svg}</svg><span>${esc(src.label)}</span></span>`, main.filter(i=>i.mod===m)); }).join('');
+  } else {
+    html+=sec('Due today', main.filter(i=>i.level==='today'));
+    html+=sec('Dated today', main.filter(i=>i.level==='dated'));
+  }
+  if(logged.length) html+=collapsible('today:logged','Logged today',logged.length,logged.map(todayRow).join(''),'t-logged');
+  const box=$('#todayList'); box.innerHTML=html;
+  const find=el=>items.find(i=>i.key===el.dataset.key && i.mod===el.dataset.mod);
+  $$('#todayList .today-row').forEach(r=>r.onclick=()=>{ const it=find(r); if(it) openTodayItem(it); });
+  $$('#todayList .btn-go').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const it=find(b.closest('.today-row')); if(it&&it.cardId) startJob(it.cardId); });
+};
+{ const _rd=renderDashboard; renderDashboard=function(){
+  _rd();
+  const items=getTodayItems();
+  const due=items.filter(i=>i.level==='today').length;
+  const dated=items.filter(i=>i.level==='dated').length;
+  const logged=items.filter(i=>i.level==='logged').length;
+  const cs=allCards();
+  const open=cs.filter(c=>c.status!=='done').length;
+  const done=cs.filter(c=>c.status==='done').length;
+  $('#kpis').innerHTML=[['today',due,'Due today'],['dated',dated,'Dated today'],['logged',logged,'Logged today'],['open',open,'Open · all modules'],['done',done,'Closed']]
+    .map(([cls,n,l])=>`<div class="kpi ${cls}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  renderTodayList(items);
+}; }
+
+/* Re-run migration now that migrateHn exists (ensureExt on first parse may have run before this definition). */
+if(typeof db!=='undefined'&&db){ if(migrateHn(db)&&db._hnMigrated){ delete db._hnMigrated; save(); } }
+try{ const s=localStorage.getItem(HN_SUB_KEY); if(['health','training','nutrition'].includes(s)) ui.sub.hn=s; }catch(_){}
+
+{ const _load=load; load=function(){ _load(); if(db&&db._hnMigrated){ delete db._hnMigrated; save(); } try{ const s=localStorage.getItem(HN_SUB_KEY); if(['health','training','nutrition'].includes(s)) ui.sub.hn=s; }catch(_){} }; }

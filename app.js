@@ -15,7 +15,7 @@ const AV_PRIS = [
   {k:'routine',  l:'Routine',  w:2},
   {k:'deferred', l:'Deferred', w:3},
 ];
-const HN_CATS = ['Workouts','Meals','Water intake','Supplements','Progress notes','Health'];
+const HN_CATS = ['Symptoms','Medications','Appointments','Measurements','Workouts','Exercise','Progress','Meals','Water intake','Supplements'];
 const HN_PRIS = [
   {k:'high', l:'High',   w:1},
   {k:'med',  l:'Medium', w:2},
@@ -446,7 +446,7 @@ function openTodayItem(it){
 }
 function todayRow(it){
   const d=it.due?daysUntil(it.due):null;
-  const when = it.whenText || (it.level==='overdue' ? `${-d}d late` : it.level==='today' ? 'Today' : it.level==='current' ? 'In progress' : (d!==null?`in ${d}d`:''));
+  const when = it.whenText || (it.level==='overdue' ? `${-d}d late` : it.level==='today' ? 'Today' : it.level==='dated' ? 'Dated today' : it.level==='logged' ? 'Logged today' : it.level==='current' ? 'In progress' : (d!==null?`in ${d}d`:''));
   const cur=it.cardId && db.currentId===it.cardId;
   return `<div class="up-row today-row ${it.level==='overdue'?'is-over':''}" data-key="${esc(it.key)}" data-mod="${it.mod}">
     <span class="src-badge ${it.cls}"><svg viewBox="0 0 24 24" aria-hidden="true">${it.svg}</svg><span>${esc(it.label)}</span></span>
@@ -579,6 +579,7 @@ function renderDetail(){
             <span>Updated</span><b>${fmtDT(c.updated)}</b>
             ${c.acReg?`<span>Reg</span><b>${esc(c.acReg)}</b>`:''}
             ${c.ata?`<span>ATA</span><b>${esc(c.ata)}</b>`:''}
+            ${c.value!==undefined && c.value!==''?`<span>Value</span><b>${esc(c.value)}${c.unit?' '+esc(c.unit):''}</b>`:''}
             ${c.kcal!==undefined && c.kcal!==''?`<span>kcal</span><b>${esc(c.kcal)}</b>`:''}
             ${c.protein!==undefined && c.protein!==''?`<span>Protein</span><b>${esc(c.protein)} g</b>`:''}
             ${c.amount?`<span>Amount</span><b>${esc(c.amount)}</b>`:''}
@@ -634,6 +635,7 @@ function openEditor(c){
   $('#cDue').value = c?.due || '';
   if($('#cReg')){ $('#cReg').value=c?.acReg||''; $('#cAta').value=c?.ata||''; $('#cMel').checked=!!c?.mel; }
   if($('#cKcal')){ $('#cKcal').value=c?.kcal??''; $('#cProt').value=c?.protein??''; $('#cAmt').value=c?.amount||''; }
+  if($('#cVal')){ $('#cVal').value=c?.value??''; $('#cUnit').value=c?.unit||''; }
   $('#avFields')?.classList.toggle('hidden', m.extras!=='av');
   $('#hnFields')?.classList.toggle('hidden', m.extras!=='hn');
   $('#addCatBtn')?.classList.toggle('hidden', !m.customCats);
@@ -652,12 +654,12 @@ function saveEditor(e){
   const m=activeMod();
   const v = {title:$('#cTitle').value.trim(), desc:$('#cDesc').value.trim(), category:$('#cCat').value, priority:$('#cPri').value, status:$('#cStatus').value, due:$('#cDue').value};
   if(m.extras==='av'){ v.acReg=$('#cReg').value.trim().toUpperCase(); v.ata=$('#cAta').value.trim(); v.mel=!!$('#cMel').checked; }
-  if(m.extras==='hn'){ v.kcal=$('#cKcal').value; v.protein=$('#cProt').value; v.amount=$('#cAmt').value.trim(); }
+  if(m.extras==='hn'){ v.kcal=$('#cKcal').value; v.protein=$('#cProt').value; v.amount=$('#cAmt').value.trim(); if($('#cVal')){ v.value=$('#cVal').value===''?'':Number($('#cVal').value); v.unit=$('#cUnit').value.trim(); } }
   if(typeof xCollect==='function') xCollect(m,v);
   if(!v.title) return;
   if(editing){
     const c=editing, changes=[];
-    const labels={vehId:'Vehicle',odo:'Odometer km',eur:'Amount €',title:'Title',desc:'Description',category:'Category',priority:'Priority',status:'Status',due:'Due date',acReg:'Registration',ata:'ATA',mel:'MEL',kcal:'kcal',protein:'Protein',amount:'Amount'};
+    const labels={vehId:'Vehicle',odo:'Odometer km',eur:'Amount €',title:'Title',desc:'Description',category:'Category',priority:'Priority',status:'Status',due:'Due date',acReg:'Registration',ata:'ATA',mel:'MEL',kcal:'kcal',protein:'Protein',amount:'Amount',value:'Value',unit:'Unit',hnMod:'Sub-module'};
     const show=(k,x)=> k==='priority'?priOf(x).l : k==='status'?statOf(x).l : k==='mel'?(x?'Yes':'No') : (x||'—');
     for(const k of Object.keys(v)) if(c[k]!==v[k]){ changes.push(k==='desc'?'Description edited':`${labels[k]||k}: ${show(k,c[k])} → ${show(k,v[k])}`); c[k]=v[k]; }
     if(changes.length){ logCard(c,'Card amended',changes.join('; ')); save(); toast(`${c.id} updated`); }
